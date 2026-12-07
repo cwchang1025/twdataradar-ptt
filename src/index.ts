@@ -1,0 +1,189 @@
+import { Hono, type Context } from "hono";
+import {
+  htmlResponse,
+  readR2Json,
+  readR2Text,
+  renderServiceUnavailable,
+  withEdgeCache,
+} from "./lib/r2";
+import { renderGiveMainPage, renderGiveSubpage } from "./pages/give";
+import { renderPttHubPage } from "./pages/hub";
+import { renderPttSitemapXml, renderTicketSitemapXml } from "./pages/sitemap";
+import { renderTicketMainPage } from "./pages/ticket";
+import { renderTicketPdpPage } from "./pages/ticket-pdp";
+import { renderTradeMainPage, renderTradeSubpage } from "./pages/trade";
+import type {
+  Env,
+  MarketPayload,
+  MetaStats,
+  TicketListingsPayload,
+  TicketTrendsPayload,
+} from "./types";
+
+const app = new Hono<{ Bindings: Env }>();
+
+const R2_KEYS = {
+  market: "v1/ptt/market/latest.json",
+  listings: "v1/ptt/ticket/listings.json",
+  trends: "v1/ptt/ticket/trends.json",
+  stats: "v1/ptt/meta/stats.json",
+} as const;
+
+async function serveR2JsonProxy(
+  c: Context<{ Bindings: Env }>,
+  r2Key: string
+): Promise<Response> {
+  return withEdgeCache(c, async () => {
+    const raw = await readR2Text(c.env.DATA_BUCKET, r2Key);
+    if (!raw) {
+      return new Response(JSON.stringify({ error: "Data snapshot unavailable", key: r2Key }), {
+        status: 503,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": "60",
+        },
+      });
+    }
+    return new Response(raw, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+      },
+    });
+  });
+}
+
+// Health check & preview root convenience
+app.get("/ptt/healthz", (c) => c.json({ ok: true, worker: "twdataradar-ptt" }));
+app.get("/", (c) => c.redirect("/ptt/", 302));
+
+// Canonical trailing-slash redirects
+app.get("/ptt", (c) => c.redirect("/ptt/", 301));
+app.get("/ptt/trade", (c) => c.redirect("/ptt/trade/", 301));
+app.get("/ptt/give", (c) => c.redirect("/ptt/give/", 301));
+app.get("/ptt/ticket", (c) => c.redirect("/ptt/ticket/", 301));
+app.get("/ptt/trade/:slug", (c) => c.redirect(`/ptt/trade/${c.req.param("slug")}/`, 301));
+app.get("/ptt/give/:slug", (c) => c.redirect(`/ptt/give/${c.req.param("slug")}/`, 301));
+
+// R2 JSON Proxy Endpoints (edge-cached 120s)
+app.get("/ptt/data/market.json", (c) => serveR2JsonProxy(c, R2_KEYS.market));
+app.get("/ptt/ticket/data/listings.json", (c) => serveR2JsonProxy(c, R2_KEYS.listings));
+app.get("/ptt/ticket/data/trends.json", (c) => serveR2JsonProxy(c, R2_KEYS.trends));
+app.get("/ptt/meta/stats.json", (c) => serveR2JsonProxy(c, R2_KEYS.stats));
+
+// Dynamic XML Sitemaps
+app.get("/ptt/sitemap.xml", (c) =>
+  withEdgeCache(c, async () => {
+    const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
+    return new Response(renderPttSitemapXml(stats), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600",
+      },
+    });
+  })
+);
+
+app.get("/ptt/ticket/sitemap.xml", (c) =>
+  withEdgeCache(c, async () => {
+    const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
+    return new Response(renderTicketSitemapXml(stats), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600",
+      },
+    });
+  })
+);
+
+// Edge SSR HTML Routes
+app.get("/ptt/", (c) =>
+  withEdgeCache(c, async () => {
+    const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
+    return htmlResponse(renderPttHubPage(stats));
+  })
+);
+
+app.get("/ptt/trade/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 二手交易資料同步中");
+    }
+    return htmlResponse(renderTradeMainPage(market));
+  })
+);
+
+app.get("/ptt/trade/:slug/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 二手交易資料同步中");
+    }
+    const html = renderTradeSubpage(c.req.param("slug"), market);
+    if (!html) return c.notFound();
+    return htmlResponse(html);
+  })
+);
+
+app.get("/ptt/give/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 免費贈送資料同步中");
+    }
+    return htmlResponse(renderGiveMainPage(market));
+  })
+);
+
+app.get("/ptt/give/:slug/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 免費贈送資料同步中");
+    }
+    const html = renderGiveSubpage(c.req.param("slug"), market);
+    if (!html) return c.notFound();
+    return htmlResponse(html);
+  })
+);
+
+app.get("/ptt/ticket/", (c) =>
+  withEdgeCache(c, async () => {
+    const [listings, trends] = await Promise.all([
+      readR2Json<TicketListingsPayload>(c.env.DATA_BUCKET, R2_KEYS.listings),
+      readR2Json<TicketTrendsPayload>(c.env.DATA_BUCKET, R2_KEYS.trends),
+    ]);
+    if (!listings || !trends) {
+      return renderServiceUnavailable("PTT 電子票券行情資料同步中");
+    }
+    return htmlResponse(renderTicketMainPage(listings, trends));
+  })
+);
+
+app.get("/ptt/ticket/p/:file", (c) =>
+  withEdgeCache(c, async () => {
+    const file = c.req.param("file");
+    if (!file.endsWith(".html")) return c.notFound();
+    const productId = file.slice(0, -".html".length);
+    const [listings, trends] = await Promise.all([
+      readR2Json<TicketListingsPayload>(c.env.DATA_BUCKET, R2_KEYS.listings),
+      readR2Json<TicketTrendsPayload>(c.env.DATA_BUCKET, R2_KEYS.trends),
+    ]);
+    if (!listings || !trends) {
+      return renderServiceUnavailable("PTT 電子票券單品行情資料同步中");
+    }
+    const html = renderTicketPdpPage(productId, listings, trends);
+    if (!html) return c.notFound();
+    return htmlResponse(html);
+  })
+);
+
+// Fallback to Cloudflare Workers Static Assets (/ptt/shared/*, /ptt/market/*, /ptt/ticket/styles.css, etc.)
+app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+
+export default app;

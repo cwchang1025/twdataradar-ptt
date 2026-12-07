@@ -1,0 +1,570 @@
+import { ASSET_VER, SITE_ORIGIN, escapeHtml } from "../lib/r2";
+import { renderPttLayout } from "../shell/layout";
+import type { BoardInfo, MarketItem, MarketPayload, MarketPost } from "../types";
+
+export interface MarketSeoPageConfig {
+  slug: string;
+  scope: "trade" | "give";
+  parentName: string;
+  parentPath: string;
+  shortName: string;
+  title: string;
+  h1: string;
+  metaSummary: string;
+  intro: string;
+  defaultCity?: string;
+  defaultCategory?: string;
+  defaultIntent?: string;
+  includeCityRules?: boolean;
+  filter: (it: MarketItem) => boolean;
+}
+
+const INTENT_META: Record<string, { label: string; cls: string }> = {
+  free: { label: "免費贈送", cls: "intent-free" },
+  sell: { label: "二手出售", cls: "intent-sell" },
+  swap: { label: "以物易物", cls: "intent-swap" },
+};
+
+export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
+  {
+    slug: "trade/taipei",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "台北市二手交易",
+    title: "台北市二手交易｜PTT 台北 13 板買賣換物｜TW Data Radar",
+    h1: "台北市 PTT 二手交易與以物易物即時彙整",
+    metaSummary: "集中收錄台北 13 個地方板二手買賣與以物易物，支援捷運站與行政區快篩。",
+    intro:
+      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售與以物易物物件，自動拆解一文多賣並過濾多板商業帳號。",
+    defaultCity: "台北市",
+    includeCityRules: true,
+    filter: (it) =>
+      (it.intent === "sell" || it.intent === "swap") &&
+      Array.isArray(it.cities) &&
+      it.cities.includes("台北市"),
+  },
+  {
+    slug: "trade/new-taipei",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "新北市二手交易",
+    title: "新北市二手交易｜PTT 新北 13 板買賣換物｜TW Data Radar",
+    h1: "新北市 PTT 二手交易與以物易物即時彙整",
+    metaSummary: "收錄板橋雙和新店淡水林口汐止等新北 13 板二手買賣與置底推文，快速篩選。",
+    intro:
+      "集中收錄 PTT 新北市 13 個活躍地方板（板橋、雙和、新店、新莊、三重蘆洲、淡水、林口、汐止、土城、三峽、樹林、泰山與鶯歌）的二手買賣與置底集中串推文，支援捷運站與行政區快篩。",
+    defaultCity: "新北市",
+    includeCityRules: true,
+    filter: (it) =>
+      (it.intent === "sell" || it.intent === "swap") &&
+      Array.isArray(it.cities) &&
+      it.cities.includes("新北市"),
+  },
+  {
+    slug: "trade/swap",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "雙北以物易物",
+    title: "PTT 雙北以物易物｜換飲料與生活用品｜TW Data Radar",
+    h1: "PTT 雙北地方板以物易物（換飲料／衛生紙／生活用品）",
+    metaSummary: "跨板整理雙北 26 板換飲料、衛生紙與生活用品交換貼文，標示面交捷運站。",
+    intro:
+      "跨板整理台北市與新北市 26 個地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近捷運站。",
+    defaultIntent: "swap",
+    filter: (it) => it.intent === "swap",
+  },
+  {
+    slug: "trade/appliances",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "雙北二手家電",
+    title: "PTT 雙北二手家電｜冷氣冰箱與小家電｜TW Data Radar",
+    h1: "PTT 雙北地方板二手家電即時買賣列表",
+    metaSummary: "彙整雙北 26 板二手除濕機、電風扇、微波爐、冰箱等家電，標註自取限制。",
+    intro:
+      "彙整 PTT 雙北 26 個地方板的二手家電交易資訊（除濕機、電風扇、微波爐、冰箱、洗衣機與廚房小家電），自動標註自取樓層限制與面交區域，免逐板翻找。",
+    defaultCategory: "家電",
+    filter: (it) =>
+      (it.intent === "sell" || it.intent === "swap") && it.category === "家電",
+  },
+  {
+    slug: "trade/furniture",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "雙北二手家具",
+    title: "PTT 雙北二手家具｜書桌椅櫃與收納｜TW Data Radar",
+    h1: "PTT 雙北地方板二手家具即時買賣列表",
+    metaSummary: "整理雙北地方板二手書桌、電腦椅、床架、沙發與收納櫃，輕鬆查詢面交搬運。",
+    intro:
+      "彙整 PTT 台北市與新北市地方板的二手家具出清資訊（書桌、電腦椅、床架、沙發、IKEA 收納櫃），清楚整理自取與搬運條件，適合租屋族與搬家出清快速比價。",
+    defaultCategory: "家具",
+    filter: (it) =>
+      (it.intent === "sell" || it.intent === "swap") && it.category === "家具",
+  },
+  {
+    slug: "trade/3c",
+    scope: "trade",
+    parentName: "二手交易列表",
+    parentPath: "/ptt/trade/",
+    shortName: "雙北二手 3C／影音",
+    title: "PTT 雙北二手 3C 影音｜電腦螢幕耳機｜TW Data Radar",
+    h1: "PTT 雙北地方板二手 3C／影音商品買賣列表",
+    metaSummary: "集中收錄雙北 26 板二手電腦周邊、螢幕、耳機與手機配件，支援金額排序查詢。",
+    intro:
+      "集中整理 PTT 雙北 26 個地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與捷運站面交查詢。",
+    defaultCategory: "3C/影音",
+    filter: (it) =>
+      (it.intent === "sell" || it.intent === "swap") && it.category === "3C/影音",
+  },
+  {
+    slug: "give/taipei",
+    scope: "give",
+    parentName: "免費贈送總整理",
+    parentPath: "/ptt/give/",
+    shortName: "台北市免費贈送",
+    title: "台北市免費贈送｜PTT 台北 13 板即時贈物｜TW Data Radar",
+    h1: "台北市 PTT 地方板免費贈送即時彙整",
+    metaSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
+    intro:
+      "跨板追蹤 PTT 台北市 13 個地方板的免費贈送文章與置底集中串推文，自動過濾已贈出貼文並標示面交路名、鄰近捷運站與自取注意事項。",
+    defaultCity: "台北市",
+    filter: (it) =>
+      it.intent === "free" &&
+      Array.isArray(it.cities) &&
+      it.cities.includes("台北市"),
+  },
+  {
+    slug: "give/new-taipei",
+    scope: "give",
+    parentName: "免費贈送總整理",
+    parentPath: "/ptt/give/",
+    shortName: "新北市免費贈送",
+    title: "新北市免費贈送｜PTT 新北 13 板即時贈物｜TW Data Radar",
+    h1: "新北市 PTT 地方板免費贈送即時彙整",
+    metaSummary: "追蹤板橋雙和新店三重蘆洲淡水等新北 13 板免費贈送，快速找生活圈自取物。",
+    intro:
+      "跨板追蹤 PTT 新北市 13 個活躍地方板的免費贈物文章與置底推文，涵蓋板橋、雙和、新店、新莊、三重蘆洲、淡水、汐止與林口，快速找尋生活圈免費自取物。",
+    defaultCity: "新北市",
+    filter: (it) =>
+      it.intent === "free" &&
+      Array.isArray(it.cities) &&
+      it.cities.includes("新北市"),
+  },
+];
+
+export function getActiveMarketItems(
+  items: MarketItem[],
+  predicate?: (it: MarketItem) => boolean
+): MarketItem[] {
+  return (items || []).filter(
+    (it) => it.status !== "closed" && !it.isReseller && (!predicate || predicate(it))
+  );
+}
+
+export function extractMarketSyncShort(payload: MarketPayload): string {
+  return String(payload.LAST_SYNC || "").split("（")[0].trim() || "剛更新";
+}
+
+export function renderStaticItemCard(
+  item: MarketItem,
+  postsMap: Record<string, MarketPost>
+): string {
+  const post = postsMap[item.postId] || {};
+  const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
+  const pttUrl = post.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html";
+  const districts = (item.districts || []).join("／");
+  const spots = (item.meetupSpots || []).slice(0, 2).join("、");
+  const mrts = (item.mrtStations || [])
+    .slice(0, 2)
+    .map((m) => `🚇 ${escapeHtml(m)}`)
+    .join(" ");
+  const priceText =
+    item.intent === "free"
+      ? "免費贈送"
+      : item.priceDisplay || (item.price ? `$${item.price}` : "依原文");
+  const sourceBadge =
+    item.sourceType === "pinned_push"
+      ? `<span class="source-tag source-pinned">📌 置底推文</span>`
+      : `<span class="source-tag">${escapeHtml((item.boards || [])[0] || "")}</span>`;
+
+  return (
+    `<article class="item-card ssg-card">` +
+    `<div class="card-body">` +
+    `<div class="card-top-row">` +
+    `<span class="intent-badge ${intentInfo.cls}">${intentInfo.label}</span>` +
+    `${sourceBadge}` +
+    `<span class="cat-badge">${escapeHtml(item.category || "生活雜物")}</span>` +
+    `</div>` +
+    `<div class="card-title">${escapeHtml(item.title)}</div>` +
+    `<div class="meetup-box">` +
+    `<div class="meetup-line"><strong>${escapeHtml(districts)}</strong>${
+      spots ? ` · ${escapeHtml(spots)}` : ""
+    }</div>` +
+    `${mrts ? `<div class="meetup-mrt">${mrts}</div>` : ""}` +
+    `</div>` +
+    `<div class="card-price-row">` +
+    `<span class="condition-chip">${escapeHtml(item.condition || "二手")}</span>` +
+    `<strong class="card-price num">${escapeHtml(priceText)}</strong>` +
+    `</div>` +
+    `<div class="card-footer-row">` +
+    `<span class="card-meta">${escapeHtml(item.author || "—")} · ${escapeHtml(
+      item.postedShort || ""
+    )}</span>` +
+    `<a class="card-ptt-link" href="${escapeHtml(
+      pttUrl
+    )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>` +
+    `</div>` +
+    `</div>` +
+    `</article>`
+  );
+}
+
+export function renderBoardRulesTable(
+  boards: BoardInfo[],
+  cityFilter: string | null = null
+): string {
+  const filtered = (boards || []).filter((b) => !cityFilter || b.city === cityFilter);
+  const sorted = [...filtered].sort((a, b) => {
+    if (a.city !== b.city) return a.city === "台北市" ? -1 : 1;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  const rows = sorted
+    .map((b) => {
+      const purgeCell = b.autoPurged
+        ? `<span class="rule-badge rule-badge-warn">定期清文</span>`
+        : `<span class="rule-badge rule-badge-ok">一般保留</span>`;
+      const pinnedCell = b.hasPinnedThread ? "有置底交易／贈物串" : "以獨立文章為主";
+      return (
+        `<tr>` +
+        `<td>${escapeHtml(b.city)}</td>` +
+        `<td><code>${escapeHtml(b.id)}</code>（${escapeHtml(b.short)}）</td>` +
+        `<td>${escapeHtml(b.district)}</td>` +
+        `<td>${escapeHtml(b.tradeDays || "依板規")}</td>` +
+        `<td>${purgeCell}</td>` +
+        `<td>${pinnedCell}</td>` +
+        `</tr>`
+      );
+    })
+    .join("\n");
+
+  return (
+    `<table class="board-rules-table">` +
+    `<thead><tr><th scope="col">縣市</th><th scope="col">PTT 看板</th><th scope="col">涵蓋生活圈</th><th scope="col">交易日規範</th><th scope="col">清文習慣</th><th scope="col">置底集中串</th></tr></thead>` +
+    `<tbody>\n${rows}\n</tbody>` +
+    `</table>`
+  );
+}
+
+export function renderMarketSearchHtml(placeholder: string, ariaLabel: string): string {
+  return `      <div class="sr-topbar-search">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="${escapeHtml(placeholder)}"
+            autocomplete="off"
+            aria-label="${escapeHtml(ariaLabel)}"
+          />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </div>
+      </div>`;
+}
+
+export function renderMarketSidebar(scope: "trade" | "give"): string {
+  const isGive = scope === "give";
+  const activeTitle = isGive
+    ? "隱藏標題已標記「已贈出」「結束」的物件"
+    : "隱藏標題已標記「已售出」「結束」的物件";
+  const activeLabel = isGive ? "隱藏已贈出" : "隱藏已售出";
+  const resellerTitle = isGive
+    ? "隱藏跨多板重複刊登的異常帳號"
+    : "隱藏跨多板重複刊登同類商品的常駐／準商業帳號";
+  const resellerLabel = isGive ? "過濾多板重複刊登" : "過濾多板商業賣家";
+
+  return `    <aside class="market-filter-aside filter-panel" id="filter-panel" aria-label="條件篩選">
+      <button
+        type="button"
+        id="toggle-filters-btn"
+        class="filter-toggle-btn"
+        aria-expanded="true"
+        aria-controls="filter-collapsible-body"
+      >
+        <span>篩選區域／分類</span>
+        <span class="mono">
+          <span id="toggle-filters-badge" class="filter-active-badge num hidden">0</span>
+          <span id="toggle-filters-label" class="sr-only">收合篩選</span>
+          <span id="toggle-filters-arrow" class="filter-arrow" aria-hidden="true">▲</span>
+        </span>
+      </button>
+
+      <div id="collapsed-filter-summary" class="collapsed-summary hidden"></div>
+
+      <div id="filter-collapsible-body" class="filter-collapsible-body">
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span class="sidebar-section-title">生活圈區域</span>
+            <span class="sidebar-section-hint">可跨縣市複選</span>
+          </div>
+          <div class="city-switcher segmented-control" id="city-switcher" role="group" aria-label="縣市分組切換">
+            <button type="button" class="seg-btn active" data-city="all">全部雙北</button>
+            <button type="button" class="seg-btn" data-city="台北市">台北市</button>
+            <button type="button" class="seg-btn" data-city="新北市">新北市</button>
+          </div>
+          <div class="district-pills" id="district-pills" role="group" aria-label="雙北行政區複選"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span class="sidebar-section-title">物品分類</span>
+          </div>
+          <div class="category-pills" id="category-pills" role="tablist" aria-label="物品分類"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-head">
+            <span class="sidebar-section-title">資料來源</span>
+          </div>
+          <div class="source-switcher segmented-control" id="source-switcher" role="group" aria-label="資料來源">
+            <button type="button" class="seg-btn active" data-source="all">全部來源</button>
+            <button type="button" class="seg-btn" data-source="article">獨立文章</button>
+            <button type="button" class="seg-btn" data-source="pinned_push">置底集中串</button>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-toggles">
+            <label class="swiss-toggle-row" title="${activeTitle}">
+              <span>${activeLabel}</span>
+              <span class="swiss-toggle-switch">
+                <input type="checkbox" id="filter-active-only" checked />
+                <span class="swiss-toggle-track" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="swiss-toggle-row" title="除面交之外也願意寄送，或屬線上 APP 轉贈之物件">
+              <span>可寄送／線上</span>
+              <span class="swiss-toggle-switch">
+                <input type="checkbox" id="filter-shipping" />
+                <span class="swiss-toggle-track" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label class="swiss-toggle-row" title="${resellerTitle}">
+              <span>${resellerLabel}</span>
+              <span class="swiss-toggle-switch">
+                <input type="checkbox" id="filter-hide-reseller" checked />
+                <span class="swiss-toggle-track" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <button type="button" id="reset-filters-btn" class="text-btn hidden">清除篩選</button>
+      </div>
+    </aside>`;
+}
+
+export function renderMarketModalAndToast(): string {
+  return `  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-eyebrow" id="modal-eyebrow">物件詳情</div>
+          <div class="modal-title" id="modal-title"></div>
+        </div>
+        <button type="button" id="modal-close" class="icon-btn modal-close-btn" aria-label="關閉視窗">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>`;
+}
+
+export function renderMarketSubpage(
+  cfg: MarketSeoPageConfig,
+  payload: MarketPayload
+): string {
+  const isGive = cfg.scope === "give";
+  const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
+  const syncShort = extractMarketSyncShort(payload);
+  const canonicalUrl = `${SITE_ORIGIN}/ptt/${cfg.slug}/`;
+  const unitLabel = isGive ? "件待贈出" : "件販售／換物中";
+  const metaDesc = `截至 ${syncShort}，彙整 PTT「${cfg.shortName}」共 ${activeItems.length} 件活躍物件。${cfg.metaSummary}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${SITE_ORIGIN}/#organization`,
+        name: "TW Data Radar 台灣資料雷達",
+        url: `${SITE_ORIGIN}/`,
+        email: "twdataradar@gmail.com",
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "TW Data Radar 首頁", item: `${SITE_ORIGIN}/` },
+          { "@type": "ListItem", position: 2, name: "PTT 聚合工具", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 3, name: cfg.parentName, item: `${SITE_ORIGIN}${cfg.parentPath}` },
+          { "@type": "ListItem", position: 4, name: cfg.shortName, item: canonicalUrl },
+        ],
+      },
+    ],
+  };
+
+  const sellCount = activeItems.filter((it) => it.intent === "sell").length;
+  const swapCount = activeItems.filter((it) => it.intent === "swap").length;
+  const intentTabsHtml = isGive
+    ? `<button type="button" class="intent-tab tab-free active" data-intent="all">
+            全部贈送 <span class="tab-badge num" data-count-for="all">${activeItems.length}</span>
+          </button>`
+    : `<button type="button" class="intent-tab ${!cfg.defaultIntent ? "active" : ""}" data-intent="all">
+            全部 <span class="tab-badge num" data-count-for="all">${activeItems.length}</span>
+          </button>
+          <button type="button" class="intent-tab tab-sell" data-intent="sell">
+            二手出售 <span class="tab-badge num" data-count-for="sell">${sellCount}</span>
+          </button>
+          <button type="button" class="intent-tab tab-swap ${
+            cfg.defaultIntent === "swap" ? "active" : ""
+          }" data-intent="swap">
+            以物易物 <span class="tab-badge num" data-count-for="swap">${swapCount}</span>
+          </button>`;
+
+  const subheaderRightHtml = `      <div class="sr-subheader-right">
+        <div class="sr-live-meta mono">
+          <span class="sr-live-dot" aria-hidden="true"></span>
+          <span><strong class="num" id="header-active-count">${activeItems.length}</strong> ${unitLabel}</span>
+          <span class="status-sep" aria-hidden="true">·</span>
+          <span class="status-sync" id="header-sync-time">${escapeHtml(syncShort)}</span>
+        </div>
+        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
+          ${intentTabsHtml}
+        </div>
+      </div>`;
+
+  const sortOptionsHtml = isGive
+    ? `<option value="newest">最新刊登</option>`
+    : `<option value="newest">最新刊登</option>
+            <option value="price-asc">價格由低到高</option>
+            <option value="price-desc">價格由高到低</option>`;
+
+  const cardsHtml =
+    activeItems.length > 0
+      ? activeItems
+          .slice(0, 25)
+          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .join("\n")
+      : `<div class="empty-state"><strong>目前暫無符合「${escapeHtml(
+          cfg.shortName
+        )}」的活躍物件</strong><p>系統每 30 分鐘自動抓取雙北 26 個地方板，您也可以放寬上方篩選條件瀏覽全部物件。</p></div>`;
+
+  const cityRulesBlock =
+    cfg.includeCityRules && cfg.defaultCity
+      ? `<h3>${escapeHtml(cfg.defaultCity)}地方板交易日與清文規則</h3>
+      <div class="rules-table-wrap">${renderBoardRulesTable(payload.BOARDS, cfg.defaultCity)}</div>`
+      : "";
+
+  const siblingLinks = MARKET_SEO_PAGES.filter((p) => p.slug !== cfg.slug)
+    .map((p) => `<a href="/ptt/${p.slug}/">${escapeHtml(p.shortName)}</a>`)
+    .join("\n        ");
+
+  const mainHtml = `  <main class="sr-container market-workspace">
+${renderMarketSidebar(cfg.scope)}
+
+    <div class="market-main-area">
+      <section class="toolbar-wrap" aria-label="排序與顯示設定">
+        <div class="toolbar-left">
+          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
+        </div>
+        <div class="toolbar-right">
+          <select id="sort-select" class="sort-select" aria-label="排序方式">
+            ${sortOptionsHtml}
+          </select>
+          <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
+            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
+            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="${escapeHtml(cfg.shortName)}即時清單">
+        <h2 class="sr-only">${escapeHtml(cfg.shortName)}最新物件清單</h2>
+        <div id="items-container" class="items-container view-card">
+${cardsHtml}
+        </div>
+        <div id="load-more-wrap" class="load-more-wrap hidden">
+          <button type="button" id="load-more-btn" class="load-more-btn">載入更多物件</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <section class="seo-bottom-band" aria-label="${escapeHtml(cfg.shortName)}說明與導覽">
+    <div class="sr-container seo-guide-section">
+      <h2>關於 PTT「${escapeHtml(cfg.shortName)}」資料彙整</h2>
+      <p>${escapeHtml(cfg.intro)}</p>
+      ${cityRulesBlock}
+      <h3>瀏覽其他 PTT 雙北分類與縣市專頁</h3>
+      <div class="seo-chip-links">
+        ${siblingLinks}
+        <a href="${cfg.parentPath}">返回完整${escapeHtml(cfg.parentName)} →</a>
+      </div>
+    </div>
+  </section>`;
+
+  const pageCfgObj: Record<string, string> = {
+    scope: cfg.scope,
+    dataPath: "/ptt/data/market.json",
+  };
+  if (cfg.defaultCity) pageCfgObj.defaultCity = cfg.defaultCity;
+  if (cfg.defaultCategory) pageCfgObj.defaultCategory = cfg.defaultCategory;
+  if (cfg.defaultIntent) pageCfgObj.defaultIntent = cfg.defaultIntent;
+
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfgObj)};</script>
+  <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
+
+  return renderPttLayout({
+    title: cfg.title,
+    description: metaDesc,
+    canonicalUrl,
+    jsonLd,
+    activeNav: cfg.scope,
+    extraStyles: ["/ptt/market/market.css"],
+    topbarSearchHtml: renderMarketSearchHtml(
+      "搜尋商品、捷運站、地標或賣家...",
+      "搜尋商品、捷運站或賣家"
+    ),
+    topbarRightHtml: `<a href="${cfg.parentPath}" class="sr-topbar-link mono">← ${escapeHtml(
+      cfg.parentName
+    )}</a>`,
+    breadcrumbs: [
+      { name: "首頁", href: "/" },
+      { name: "PTT 聚合", href: "/ptt/" },
+      { name: cfg.parentName, href: cfg.parentPath },
+      { name: cfg.shortName },
+    ],
+    h1: cfg.h1,
+    pageDesc: cfg.intro,
+    subheaderRightHtml,
+    mainHtml,
+    footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
+        <span aria-hidden="true">·</span>
+        <span>自動彙整雙北 26 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
+    footerRightHtml: `        <a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
+        <a href="/ptt/">PTT 總覽</a>
+        <a href="/about/">關於本站</a>`,
+    modalsHtml: renderMarketModalAndToast(),
+    scriptsHtml,
+    includeSharedThemeJs: false,
+  });
+}
