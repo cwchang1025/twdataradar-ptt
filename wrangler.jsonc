@@ -4,11 +4,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-12-01",
   "workers_dev": true,
-  // Phase 1C 驗收完畢後再解除下方註解（Zone Route 優先權高於 Custom Domain，可零停機接管 /ptt/*）：
-  // "routes": [
-  //   { "pattern": "twdataradar.com/ptt", "zone_name": "twdataradar.com" },
-  //   { "pattern": "twdataradar.com/ptt/*", "zone_name": "twdataradar.com" }
-  // ],
+  "routes": [
+    { "pattern": "twdataradar.com/ptt", "zone_name": "twdataradar.com" },
+    { "pattern": "twdataradar.com/ptt/*", "zone_name": "twdataradar.com" }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
