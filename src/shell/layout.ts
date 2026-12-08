@@ -115,7 +115,7 @@ ${extraCssLinks}
           <span class="sr-brand-dot" aria-hidden="true"></span>
           <span>TW Data Radar</span>
         </a>
-        <nav class="sr-nav" aria-label="主要導覽">
+        <nav class="sr-nav" id="sr-nav" aria-label="主要導覽">
           <a href="/" class="sr-nav-link">首頁</a>
           ${navLink("ticket", "/ptt/ticket/", "電子票券")}
           ${navLink("give", "/ptt/give/", "免費贈送")}
@@ -175,6 +175,51 @@ ${opts.footerRightHtml || defaultFooterRight}
 
 ${opts.modalsHtml || ""}
 ${sharedThemeScript}${opts.scriptsHtml || ""}
+  <script>
+    (function () {
+      var topbar = document.querySelector(".sr-topbar");
+      if (!topbar) return;
+      var lastY = window.scrollY || 0;
+      var ticking = false;
+      function update() {
+        ticking = false;
+        var y = window.scrollY || 0;
+        var active = document.activeElement;
+        var searchFocused = active && topbar.contains(active);
+        var overlayOpen =
+          document.body.classList.contains("modal-open") ||
+          document.body.classList.contains("mobile-drawer-open");
+        if (window.innerWidth > 768 || y <= 60 || searchFocused || overlayOpen) {
+          topbar.classList.remove("is-scroll-hidden");
+          lastY = y;
+          return;
+        }
+        var diff = y - lastY;
+        if (diff >= 8) {
+          topbar.classList.add("is-scroll-hidden");
+          lastY = y;
+        } else if (diff <= -8) {
+          topbar.classList.remove("is-scroll-hidden");
+          lastY = y;
+        }
+      }
+      window.addEventListener(
+        "scroll",
+        function () {
+          if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(update);
+          }
+        },
+        { passive: true }
+      );
+      window.addEventListener("resize", function () {
+        if (window.innerWidth > 768) {
+          topbar.classList.remove("is-scroll-hidden");
+        }
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }

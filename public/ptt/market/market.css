@@ -628,12 +628,43 @@ select {
   cursor: not-allowed;
 }
 
-.page-indicator {
-  padding: 0 10px;
+.page-jump-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.page-jump-input {
+  width: 48px;
+  height: 36px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+  transition: border-color 0.15s ease;
+}
+
+.page-jump-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.page-jump-input::-webkit-outer-spin-button,
+.page-jump-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .district-pills,
@@ -3019,6 +3050,11 @@ select {
   .market-main-area .view-switcher .seg-btn {
     min-height: 32px;
     padding: 0 10px;
+  }
+
+  .page-jump-input {
+    height: 40px;
+    font-size: 16px;
   }
 
   .market-main-area .items-container.view-list {

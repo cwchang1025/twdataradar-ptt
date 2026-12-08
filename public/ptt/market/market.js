@@ -708,34 +708,25 @@
     }
 
     bar.classList.remove("hidden");
-    const isMobile = window.innerWidth <= 640;
     const prevDisabled = state.page <= 1 ? "disabled" : "";
     const nextDisabled = state.page >= totalPages ? "disabled" : "";
 
-    let middleHtml = "";
-    if (isMobile) {
-      middleHtml = `<span class="page-indicator num">第 ${state.page} / ${totalPages} 頁</span>`;
-    } else {
-      const maxButtons = 5;
-      let startPage = Math.max(1, state.page - Math.floor(maxButtons / 2));
-      let endPage = Math.min(totalPages, startPage + maxButtons - 1);
-      if (endPage - startPage + 1 < maxButtons) {
-        startPage = Math.max(1, endPage - maxButtons + 1);
-      }
-      const pageBtns = [];
-      for (let p = startPage; p <= endPage; p++) {
-        pageBtns.push(
-          `<button type="button" class="page-btn num ${p === state.page ? "active" : ""}" data-page="${p}" ${
-            p === state.page ? 'aria-current="page"' : ""
-          }>${p}</button>`
-        );
-      }
-      middleHtml = pageBtns.join("");
-    }
-
     bar.innerHTML = `
       <button type="button" class="page-btn page-prev" data-page="${state.page - 1}" ${prevDisabled}>上一頁</button>
-      ${middleHtml}
+      <label class="page-jump-wrap">
+        <span>第</span>
+        <input
+          type="number"
+          id="page-jump-input"
+          class="page-jump-input num"
+          inputmode="numeric"
+          min="1"
+          max="${totalPages}"
+          value="${state.page}"
+          aria-label="輸入頁碼跳轉（共 ${totalPages} 頁）"
+        />
+        <span class="num">/ ${totalPages} 頁</span>
+      </label>
       <button type="button" class="page-btn page-next" data-page="${state.page + 1}" ${nextDisabled}>下一頁</button>
     `;
 
@@ -750,6 +741,39 @@
         scrollToItemsTop();
       });
     });
+
+    const jumpInput = document.getElementById("page-jump-input");
+    if (jumpInput) {
+      let committed = false;
+      const commitJump = () => {
+        if (committed) return;
+        const parsed = Number.parseInt(String(jumpInput.value || "").trim(), 10);
+        if (!Number.isFinite(parsed)) {
+          jumpInput.value = String(state.page);
+          return;
+        }
+        const clamped = Math.min(totalPages, Math.max(1, parsed));
+        jumpInput.value = String(clamped);
+        if (clamped === state.page) return;
+        committed = true;
+        state.page = clamped;
+        syncPaginationUrl();
+        renderItems();
+        scrollToItemsTop();
+      };
+
+      jumpInput.addEventListener("focus", () => {
+        jumpInput.select();
+      });
+      jumpInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitJump();
+          jumpInput.blur();
+        }
+      });
+      jumpInput.addEventListener("blur", commitJump);
+    }
   }
 
   function renderItems() {
@@ -1643,16 +1667,8 @@
       renderCategoryPills();
     });
 
-    let lastIsMobilePag = window.innerWidth <= 640;
     window.addEventListener("resize", () => {
       renderFilterCollapseUI();
-      const curIsMobilePag = window.innerWidth <= 640;
-      if (curIsMobilePag !== lastIsMobilePag) {
-        lastIsMobilePag = curIsMobilePag;
-        const allItems = getFilteredItems();
-        const totalPages = Math.max(1, Math.ceil(allItems.length / state.perPage));
-        renderPagination(allItems.length, totalPages);
-      }
     });
 
     const modalCloseBtn = document.getElementById("modal-close");

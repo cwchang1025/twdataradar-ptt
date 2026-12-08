@@ -968,6 +968,15 @@ body.modal-open {
 }
 
 @media (max-width: 768px) {
+  .sr-topbar {
+    transition: transform 0.22s ease;
+    will-change: transform;
+  }
+
+  .sr-topbar.is-scroll-hidden {
+    transform: translateY(-100%);
+  }
+
   .sr-topbar-inner {
     padding-top: 6px;
     padding-bottom: 6px;
