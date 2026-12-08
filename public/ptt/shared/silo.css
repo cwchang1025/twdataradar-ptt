@@ -302,8 +302,84 @@
 }
 
 /* 靜態雙北 26 板交易日與清文規則總表（SEO 資訊增益） */
+.seo-details {
+  border: 1px solid var(--border, #e4e4e7);
+  border-radius: 6px;
+  background: var(--surface, #ffffff);
+  margin-bottom: 12px;
+  scroll-margin-top: 72px;
+}
+
+.seo-details-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.seo-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.seo-details-summary:hover {
+  background: var(--surface-subtle, #f4f4f5);
+}
+
+.seo-details-summary h2,
+.seo-details-summary h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text, #09090b);
+  line-height: 1.4;
+}
+
+.seo-details-toggle {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, #0f766e);
+  white-space: nowrap;
+}
+
+.seo-details .label-open {
+  display: none;
+}
+
+.seo-details[open] .label-closed {
+  display: none;
+}
+
+.seo-details[open] .label-open {
+  display: inline;
+}
+
+.seo-details-body {
+  padding: 14px;
+  border-top: 1px solid var(--border, #e4e4e7);
+}
+
+.seo-details-body > p:last-child {
+  margin-bottom: 0;
+}
+
+.seo-links-block {
+  margin-top: 18px;
+}
+
+.seo-links-block h3 {
+  margin-top: 0;
+}
+
 .rules-table-wrap {
-  margin: 0.75rem 0 1.25rem;
+  margin: 0.75rem 0 0;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border, #e4e4e7);
   border-radius: 6px;
@@ -311,6 +387,7 @@
 
 .board-rules-table {
   width: 100%;
+  min-width: 580px;
   border-collapse: collapse;
   font-size: 0.82rem;
   text-align: left;

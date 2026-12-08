@@ -67,12 +67,12 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     scope: "trade",
     parentName: "二手交易列表",
     parentPath: "/ptt/trade/",
-    shortName: "雙北以物易物",
-    title: "PTT 雙北以物易物｜換飲料與生活用品｜TW Data Radar",
-    h1: "PTT 雙北地方板以物易物（換飲料／衛生紙／生活用品）",
-    metaSummary: "跨板整理雙北 26 板換飲料、衛生紙與生活用品交換貼文，標示面交捷運站。",
+    shortName: "以物易物",
+    title: "PTT 地方板以物易物｜換飲料與生活用品｜TW Data Radar",
+    h1: "PTT 地方板以物易物（換飲料／衛生紙／生活用品）",
+    metaSummary: "跨板整理地方板換飲料、衛生紙與生活用品交換貼文，標示面交捷運站。",
     intro:
-      "跨板整理台北市與新北市 26 個地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近捷運站。",
+      "跨板整理各縣市地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近捷運站。",
     defaultIntent: "swap",
     filter: (it) => it.intent === "swap",
   },
@@ -81,12 +81,12 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     scope: "trade",
     parentName: "二手交易列表",
     parentPath: "/ptt/trade/",
-    shortName: "雙北二手家電",
-    title: "PTT 雙北二手家電｜冷氣冰箱與小家電｜TW Data Radar",
-    h1: "PTT 雙北地方板二手家電即時買賣列表",
-    metaSummary: "彙整雙北 26 板二手除濕機、電風扇、微波爐、冰箱等家電，標註自取限制。",
+    shortName: "二手家電",
+    title: "PTT 地方板二手家電｜冷氣冰箱與小家電｜TW Data Radar",
+    h1: "PTT 地方板二手家電即時買賣列表",
+    metaSummary: "彙整地方板二手除濕機、電風扇、微波爐、冰箱等家電，標註自取限制。",
     intro:
-      "彙整 PTT 雙北 26 個地方板的二手家電交易資訊（除濕機、電風扇、微波爐、冰箱、洗衣機與廚房小家電），自動標註自取樓層限制與面交區域，免逐板翻找。",
+      "彙整 PTT 各地方板的二手家電交易資訊（除濕機、電風扇、微波爐、冰箱、洗衣機與廚房小家電），自動標註自取樓層限制與面交區域，免逐板翻找。",
     defaultCategory: "家電",
     filter: (it) =>
       (it.intent === "sell" || it.intent === "swap") && it.category === "家電",
@@ -96,12 +96,12 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     scope: "trade",
     parentName: "二手交易列表",
     parentPath: "/ptt/trade/",
-    shortName: "雙北二手家具",
-    title: "PTT 雙北二手家具｜書桌椅櫃與收納｜TW Data Radar",
-    h1: "PTT 雙北地方板二手家具即時買賣列表",
-    metaSummary: "整理雙北地方板二手書桌、電腦椅、床架、沙發與收納櫃，輕鬆查詢面交搬運。",
+    shortName: "二手家具",
+    title: "PTT 地方板二手家具｜書桌椅櫃與收納｜TW Data Radar",
+    h1: "PTT 地方板二手家具即時買賣列表",
+    metaSummary: "整理地方板二手書桌、電腦椅、床架、沙發與收納櫃，輕鬆查詢面交搬運。",
     intro:
-      "彙整 PTT 台北市與新北市地方板的二手家具出清資訊（書桌、電腦椅、床架、沙發、IKEA 收納櫃），清楚整理自取與搬運條件，適合租屋族與搬家出清快速比價。",
+      "彙整 PTT 各縣市地方板的二手家具出清資訊（書桌、電腦椅、床架、沙發、IKEA 收納櫃），清楚整理自取與搬運條件，適合租屋族與搬家出清快速比價。",
     defaultCategory: "家具",
     filter: (it) =>
       (it.intent === "sell" || it.intent === "swap") && it.category === "家具",
@@ -111,12 +111,12 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     scope: "trade",
     parentName: "二手交易列表",
     parentPath: "/ptt/trade/",
-    shortName: "雙北二手 3C／影音",
-    title: "PTT 雙北二手 3C 影音｜電腦螢幕耳機｜TW Data Radar",
-    h1: "PTT 雙北地方板二手 3C／影音商品買賣列表",
-    metaSummary: "集中收錄雙北 26 板二手電腦周邊、螢幕、耳機與手機配件，支援金額排序查詢。",
+    shortName: "二手 3C／影音",
+    title: "PTT 地方板二手 3C 影音｜電腦螢幕耳機｜TW Data Radar",
+    h1: "PTT 地方板二手 3C／影音商品買賣列表",
+    metaSummary: "集中收錄地方板二手電腦周邊、螢幕、耳機與手機配件，支援金額排序查詢。",
     intro:
-      "集中整理 PTT 雙北 26 個地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與捷運站面交查詢。",
+      "集中整理 PTT 各地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與捷運站面交查詢。",
     defaultCategory: "3C/影音",
     filter: (it) =>
       (it.intent === "sell" || it.intent === "swap") && it.category === "3C/影音",
@@ -124,7 +124,7 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
   {
     slug: "give/taipei",
     scope: "give",
-    parentName: "免費贈送總整理",
+    parentName: "免費贈送列表",
     parentPath: "/ptt/give/",
     shortName: "台北市免費贈送",
     title: "台北市免費贈送｜PTT 台北 13 板即時贈物｜TW Data Radar",
@@ -141,7 +141,7 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
   {
     slug: "give/new-taipei",
     scope: "give",
-    parentName: "免費贈送總整理",
+    parentName: "免費贈送列表",
     parentPath: "/ptt/give/",
     shortName: "新北市免費贈送",
     title: "新北市免費贈送｜PTT 新北 13 板即時贈物｜TW Data Radar",
@@ -166,8 +166,73 @@ export function getActiveMarketItems(
   );
 }
 
+export function formatPlaceText(str: unknown): string {
+  return String(str ?? "")
+    .replace(/股里[（(]五股八里[）)]/g, "五股八里")
+    .replace(/股里/g, "五股八里");
+}
+
+export function formatPriceDisplay(item: Pick<MarketItem, "intent" | "price" | "priceDisplay">): string {
+  if (item.intent === "free") return "免費贈送";
+  const raw = String(item.priceDisplay ?? "").trim();
+  if (raw) {
+    return raw
+      .replace(/(NT\$\s*|\$\s*)(\d{4,})(?!\d)/g, (_, prefix: string, digits: string) => {
+        return `${prefix}${Number(digits).toLocaleString("en-US")}`;
+      })
+      .replace(/(^|[^\d,./:-])(\d{4,})(\s*元)/g, (_, before: string, digits: string, unit: string) => {
+        return `${before}${Number(digits).toLocaleString("en-US")}${unit}`;
+      })
+      .replace(/^(\d{4,})$/, (digits: string) => Number(digits).toLocaleString("en-US"));
+  }
+  if (typeof item.price === "number" && Number.isFinite(item.price) && item.price > 0) {
+    return `$${item.price.toLocaleString("en-US")}`;
+  }
+  return "依原文";
+}
+
+export function formatMeetupSpots(spots: string[] | undefined | null, sep = "、"): string {
+  if (!Array.isArray(spots) || spots.length === 0) return "";
+  let hasDetailNote = false;
+  const cleaned: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of spots) {
+    let text = formatPlaceText(raw).trim();
+    if (!text) continue;
+    if (/[（(]細址站內信約[）)]/.test(text)) {
+      hasDetailNote = true;
+      text = text.replace(/\s*[（(]細址站內信約[）)]\s*/g, "").trim();
+    }
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      cleaned.push(text);
+    }
+  }
+  const joined = cleaned.join(sep);
+  if (!joined) return hasDetailNote ? "細址站內信約" : "";
+  return hasDetailNote ? `${joined}（細址站內信約）` : joined;
+}
+
+export function renderPerPageSelectHtml(): string {
+  return `          <select id="per-page-select" class="per-page-select sort-select" aria-label="每頁顯示筆數">
+            <option value="24" selected>24 筆/頁</option>
+            <option value="48">48 筆/頁</option>
+            <option value="96">96 筆/頁</option>
+          </select>`;
+}
+
+export function renderPaginationBarHtml(): string {
+  return `        <nav id="pagination-bar" class="pagination-bar hidden" aria-label="商品列表分頁"></nav>`;
+}
+
 export function extractMarketSyncShort(payload: MarketPayload): string {
-  return String(payload.LAST_SYNC || "").split("（")[0].trim() || "剛更新";
+  return String(payload.LAST_SYNC || "").split(/[（(]/)[0].trim() || "剛更新";
+}
+
+export function formatMarketSyncDisplay(payload: MarketPayload): string {
+  const short = extractMarketSyncShort(payload);
+  if (!short || short === "剛更新" || short.endsWith("更新")) return short || "剛更新";
+  return `${short} 更新`;
 }
 
 export function renderStaticItemCard(
@@ -177,20 +242,17 @@ export function renderStaticItemCard(
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
   const pttUrl = post.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html";
-  const districts = (item.districts || []).join("／");
-  const spots = (item.meetupSpots || []).slice(0, 2).join("、");
+  const districts = (item.districts || []).map((d) => formatPlaceText(d)).join("／");
+  const spots = formatMeetupSpots((item.meetupSpots || []).slice(0, 2), "、");
   const mrts = (item.mrtStations || [])
     .slice(0, 2)
     .map((m) => `🚇 ${escapeHtml(m)}`)
     .join(" ");
-  const priceText =
-    item.intent === "free"
-      ? "免費贈送"
-      : item.priceDisplay || (item.price ? `$${item.price}` : "依原文");
+  const priceText = formatPriceDisplay(item);
   const sourceBadge =
     item.sourceType === "pinned_push"
       ? `<span class="source-tag source-pinned">📌 置底推文</span>`
-      : `<span class="source-tag">${escapeHtml((item.boards || [])[0] || "")}</span>`;
+      : `<span class="source-tag">${escapeHtml(formatPlaceText((item.boards || [])[0] || ""))}</span>`;
 
   return (
     `<article class="item-card ssg-card">` +
@@ -243,8 +305,8 @@ export function renderBoardRulesTable(
       return (
         `<tr>` +
         `<td>${escapeHtml(b.city)}</td>` +
-        `<td><code>${escapeHtml(b.id)}</code>（${escapeHtml(b.short)}）</td>` +
-        `<td>${escapeHtml(b.district)}</td>` +
+        `<td><code>${escapeHtml(b.id)}</code>（${escapeHtml(formatPlaceText(b.short))}）</td>` +
+        `<td>${escapeHtml(formatPlaceText(b.district))}</td>` +
         `<td>${escapeHtml(b.tradeDays || "依板規")}</td>` +
         `<td>${purgeCell}</td>` +
         `<td>${pinnedCell}</td>` +
@@ -320,14 +382,35 @@ export function renderMarketSidebar(scope: "trade" | "give"): string {
             <button type="button" class="seg-btn" data-city="台北市">台北市</button>
             <button type="button" class="seg-btn" data-city="新北市">新北市</button>
           </div>
-          <div class="district-pills" id="district-pills" role="group" aria-label="雙北行政區複選"></div>
+          <button
+            type="button"
+            id="toggle-districts-btn"
+            class="sidebar-subtoggle-btn"
+            aria-expanded="false"
+            aria-controls="district-pills"
+          >
+            <span id="toggle-districts-label">展開行政區細選</span>
+            <span class="sidebar-subtoggle-arrow" aria-hidden="true">▾</span>
+          </button>
+          <div class="district-pills hidden" id="district-pills" role="group" aria-label="雙北行政區複選"></div>
         </div>
 
         <div class="sidebar-section">
           <div class="sidebar-section-head">
             <span class="sidebar-section-title">物品分類</span>
           </div>
-          <div class="category-pills" id="category-pills" role="tablist" aria-label="物品分類"></div>
+          <div class="category-all-wrap" id="category-all-wrap" role="tablist" aria-label="物品分類"></div>
+          <button
+            type="button"
+            id="toggle-categories-btn"
+            class="sidebar-subtoggle-btn"
+            aria-expanded="false"
+            aria-controls="category-pills"
+          >
+            <span id="toggle-categories-label">展開細項分類</span>
+            <span class="sidebar-subtoggle-arrow" aria-hidden="true">▾</span>
+          </button>
+          <div class="category-pills hidden" id="category-pills" role="tablist" aria-label="細項物品分類"></div>
         </div>
 
         <div class="sidebar-section">
@@ -396,6 +479,7 @@ export function renderMarketSubpage(
   const isGive = cfg.scope === "give";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
   const syncShort = extractMarketSyncShort(payload);
+  const syncDisplay = formatMarketSyncDisplay(payload);
   const canonicalUrl = `${SITE_ORIGIN}/ptt/${cfg.slug}/`;
   const unitLabel = isGive ? "件待贈出" : "件販售／換物中";
   const metaDesc = `截至 ${syncShort}，彙整 PTT「${cfg.shortName}」共 ${activeItems.length} 件活躍物件。${cfg.metaSummary}`;
@@ -424,11 +508,10 @@ export function renderMarketSubpage(
 
   const sellCount = activeItems.filter((it) => it.intent === "sell").length;
   const swapCount = activeItems.filter((it) => it.intent === "swap").length;
-  const intentTabsHtml = isGive
-    ? `<button type="button" class="intent-tab tab-free active" data-intent="all">
-            全部贈送 <span class="tab-badge num" data-count-for="all">${activeItems.length}</span>
-          </button>`
-    : `<button type="button" class="intent-tab ${!cfg.defaultIntent ? "active" : ""}" data-intent="all">
+  const intentTabsBlock = isGive
+    ? ""
+    : `        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
+          <button type="button" class="intent-tab ${!cfg.defaultIntent ? "active" : ""}" data-intent="all">
             全部 <span class="tab-badge num" data-count-for="all">${activeItems.length}</span>
           </button>
           <button type="button" class="intent-tab tab-sell" data-intent="sell">
@@ -438,30 +521,30 @@ export function renderMarketSubpage(
             cfg.defaultIntent === "swap" ? "active" : ""
           }" data-intent="swap">
             以物易物 <span class="tab-badge num" data-count-for="swap">${swapCount}</span>
-          </button>`;
+          </button>
+        </div>`;
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
         <div class="sr-live-meta mono">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${activeItems.length}</strong> ${unitLabel}</span>
           <span class="status-sep" aria-hidden="true">·</span>
-          <span class="status-sync" id="header-sync-time">${escapeHtml(syncShort)}</span>
-        </div>
-        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
-          ${intentTabsHtml}
+          <span class="status-sync" id="header-sync-time">${escapeHtml(syncDisplay)}</span>
         </div>
       </div>`;
 
-  const sortOptionsHtml = isGive
-    ? `<option value="newest">最新刊登</option>`
-    : `<option value="newest">最新刊登</option>
+  const sortSelectBlock = isGive
+    ? ""
+    : `          <select id="sort-select" class="sort-select" aria-label="排序方式">
+            <option value="newest">最新刊登</option>
             <option value="price-asc">價格由低到高</option>
-            <option value="price-desc">價格由高到低</option>`;
+            <option value="price-desc">價格由高到低</option>
+          </select>`;
 
   const cardsHtml =
     activeItems.length > 0
       ? activeItems
-          .slice(0, 25)
+          .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無符合「${escapeHtml(
@@ -470,8 +553,15 @@ export function renderMarketSubpage(
 
   const cityRulesBlock =
     cfg.includeCityRules && cfg.defaultCity
-      ? `<h3>${escapeHtml(cfg.defaultCity)}地方板交易日與清文規則</h3>
-      <div class="rules-table-wrap">${renderBoardRulesTable(payload.BOARDS, cfg.defaultCity)}</div>`
+      ? `<details id="board-rules" class="seo-details">
+        <summary class="seo-details-summary">
+          <h3>${escapeHtml(cfg.defaultCity)}地方板交易日與清文規則</h3>
+          <span class="seo-details-toggle mono"><span class="label-closed">展開 ▼</span><span class="label-open">收合 ▲</span></span>
+        </summary>
+        <div class="seo-details-body">
+          <div class="rules-table-wrap">${renderBoardRulesTable(payload.BOARDS, cfg.defaultCity)}</div>
+        </div>
+      </details>`
       : "";
 
   const siblingLinks = MARKET_SEO_PAGES.filter((p) => p.slug !== cfg.slug)
@@ -484,12 +574,11 @@ ${renderMarketSidebar(cfg.scope)}
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="排序與顯示設定">
         <div class="toolbar-left">
-          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
+${intentTabsBlock ? `${intentTabsBlock}\n` : ""}          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
         </div>
         <div class="toolbar-right">
-          <select id="sort-select" class="sort-select" aria-label="排序方式">
-            ${sortOptionsHtml}
-          </select>
+${sortSelectBlock}
+${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
             <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
             <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
@@ -502,22 +591,29 @@ ${renderMarketSidebar(cfg.scope)}
         <div id="items-container" class="items-container view-card">
 ${cardsHtml}
         </div>
-        <div id="load-more-wrap" class="load-more-wrap hidden">
-          <button type="button" id="load-more-btn" class="load-more-btn">載入更多物件</button>
-        </div>
+${renderPaginationBarHtml()}
       </section>
     </div>
   </main>
 
   <section class="seo-bottom-band" aria-label="${escapeHtml(cfg.shortName)}說明與導覽">
     <div class="sr-container seo-guide-section">
-      <h2>關於 PTT「${escapeHtml(cfg.shortName)}」資料彙整</h2>
-      <p>${escapeHtml(cfg.intro)}</p>
+      <details class="seo-details">
+        <summary class="seo-details-summary">
+          <h2>關於 PTT「${escapeHtml(cfg.shortName)}」資料彙整</h2>
+          <span class="seo-details-toggle mono"><span class="label-closed">展開 ▼</span><span class="label-open">收合 ▲</span></span>
+        </summary>
+        <div class="seo-details-body">
+          <p>${escapeHtml(cfg.intro)}</p>
+        </div>
+      </details>
       ${cityRulesBlock}
-      <h3>瀏覽其他 PTT 雙北分類與縣市專頁</h3>
-      <div class="seo-chip-links">
-        ${siblingLinks}
-        <a href="${cfg.parentPath}">返回完整${escapeHtml(cfg.parentName)} →</a>
+      <div class="seo-links-block">
+        <h3>瀏覽其他 PTT 地方板分類與縣市專頁</h3>
+        <div class="seo-chip-links">
+          ${siblingLinks}
+          <a href="${cfg.parentPath}">返回完整${escapeHtml(cfg.parentName)} →</a>
+        </div>
       </div>
     </div>
   </section>`;
@@ -560,7 +656,7 @@ ${cardsHtml}
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
         <span>自動彙整雙北 26 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
-    footerRightHtml: `        <a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
+    footerRightHtml: `        ${cfg.includeCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
         <a href="/ptt/">PTT 總覽</a>
         <a href="/about/">關於本站</a>`,
     modalsHtml: renderMarketModalAndToast(),

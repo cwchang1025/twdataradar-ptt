@@ -42,6 +42,8 @@
     swap: { label: "以物易物", cls: "intent-swap" },
   };
 
+  const VALID_PER_PAGES = [24, 48, 96];
+
   const state = {
     search: "",
     intent: "all",
@@ -55,9 +57,13 @@
     sort: "newest",
     view: "card",
     filtersCollapsed: false,
-    visibleLimit: 30,
+    districtsExpanded: false,
+    categoriesExpanded: false,
+    page: 1,
+    perPage: 24,
   };
 
+  let userChoseView = false;
   let lastTriggerEl = null;
   let toastTimer = null;
 
@@ -69,6 +75,91 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function formatSyncTime(raw) {
+    const short = String(raw || "").split(/[（(]/)[0].trim();
+    if (!short) return "剛更新";
+    return short.endsWith("更新") ? short : `${short} 更新`;
+  }
+
+  function formatPlaceText(str) {
+    return String(str ?? "")
+      .replace(/股里[（(]五股八里[）)]/g, "五股八里")
+      .replace(/股里/g, "五股八里");
+  }
+
+  function formatPriceDisplay(item) {
+    if (item.intent === "free") return "免費贈送";
+    const raw = String(item.priceDisplay ?? "").trim();
+    if (raw) {
+      return raw
+        .replace(/(NT\$\s*|\$\s*)(\d{4,})(?!\d)/g, (_, prefix, digits) => {
+          return `${prefix}${Number(digits).toLocaleString("en-US")}`;
+        })
+        .replace(/(^|[^\d,./:-])(\d{4,})(\s*元)/g, (_, before, digits, unit) => {
+          return `${before}${Number(digits).toLocaleString("en-US")}${unit}`;
+        })
+        .replace(/^(\d{4,})$/, (digits) => Number(digits).toLocaleString("en-US"));
+    }
+    if (typeof item.price === "number" && Number.isFinite(item.price) && item.price > 0) {
+      return `$${item.price.toLocaleString("en-US")}`;
+    }
+    return "依原文";
+  }
+
+  function formatMeetupSpots(spots, sep = " ／ ") {
+    if (!Array.isArray(spots) || spots.length === 0) return "";
+    let hasDetailNote = false;
+    const cleaned = [];
+    const seen = new Set();
+    for (const raw of spots) {
+      let text = formatPlaceText(raw).trim();
+      if (!text) continue;
+      if (/[（(]細址站內信約[）)]/.test(text)) {
+        hasDetailNote = true;
+        text = text.replace(/\s*[（(]細址站內信約[）)]\s*/g, "").trim();
+      }
+      if (text && !seen.has(text)) {
+        seen.add(text);
+        cleaned.push(text);
+      }
+    }
+    const joined = cleaned.join(sep);
+    if (!joined) return hasDetailNote ? "細址站內信約" : "";
+    return hasDetailNote ? `${joined}（細址站內信約）` : joined;
+  }
+
+  function syncPaginationUrl() {
+    if (typeof window === "undefined" || !window.history || !window.history.replaceState) return;
+    try {
+      const url = new URL(window.location.href);
+      if (state.page > 1) url.searchParams.set("page", String(state.page));
+      else url.searchParams.delete("page");
+
+      if (state.perPage !== 24) url.searchParams.set("per", String(state.perPage));
+      else url.searchParams.delete("per");
+
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== curUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch (_) {}
+  }
+
+  function resetToFirstPage() {
+    state.page = 1;
+    syncPaginationUrl();
+  }
+
+  function scrollToItemsTop() {
+    const mainArea = document.querySelector(".market-main-area") || document.getElementById("items-container");
+    if (!mainArea) return;
+    const topbar = document.querySelector(".sr-topbar");
+    const offset = (topbar ? topbar.offsetHeight : 56) + 8;
+    const top = Math.max(0, mainArea.getBoundingClientRect().top + window.scrollY - offset);
+    window.scrollTo({ top, behavior: "smooth" });
   }
 
   function getPostSiblings(postId) {
@@ -226,6 +317,27 @@
 
   function renderDistrictPills() {
     const el = document.getElementById("district-pills");
+    const toggleBtn = document.getElementById("toggle-districts-btn");
+    const toggleLabel = document.getElementById("toggle-districts-label");
+    if (!el) return;
+
+    const expanded = state.districtsExpanded;
+    el.classList.toggle("hidden", !expanded);
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", String(expanded));
+      toggleBtn.classList.toggle("has-selection", !expanded && state.districts.size > 0);
+      const arrow = toggleBtn.querySelector(".sidebar-subtoggle-arrow");
+      if (arrow) arrow.textContent = expanded ? "▴" : "▾";
+    }
+    if (toggleLabel) {
+      const selCount = state.districts.size;
+      if (expanded) {
+        toggleLabel.textContent = selCount > 0 ? `收合行政區（已選 ${selCount} 區）` : "收合行政區";
+      } else {
+        toggleLabel.textContent = selCount > 0 ? `展開行政區細選（已選 ${selCount} 區）` : "展開行政區細選";
+      }
+    }
+
     const visibleBoards =
       state.city === "all" ? BOARDS : BOARDS.filter((b) => b.city === state.city);
 
@@ -234,11 +346,13 @@
       const count = ITEMS.filter((it) =>
         matchesBaseFilters(it, { city: "all", districts: new Set([b.district]) })
       ).length;
+      const isEmpty = count === 0 && !active;
+      const shortLabel = formatPlaceText(b.short);
       return `
-        <button type="button" class="pill-btn ${active ? "active" : ""}" data-district="${escapeHtml(
+        <button type="button" class="pill-btn ${active ? "active" : ""} ${isEmpty ? "is-empty" : ""}" data-district="${escapeHtml(
         b.district
-      )}" title="${escapeHtml(b.city)} ${escapeHtml(b.id)}（${escapeHtml(b.tradeDays)}）">
-          <span>${escapeHtml(b.short)}</span>
+      )}" ${isEmpty ? 'disabled aria-disabled="true"' : ""} title="${escapeHtml(b.city)} ${escapeHtml(b.id)}（${escapeHtml(b.tradeDays)}）">
+          <span>${escapeHtml(shortLabel)}</span>
           <span class="pill-count num">${count}</span>
         </button>
       `;
@@ -252,10 +366,11 @@
 
     el.querySelectorAll("[data-district]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         const d = btn.dataset.district;
         if (state.districts.has(d)) state.districts.delete(d);
         else state.districts.add(d);
-        state.visibleLimit = 30;
+        resetToFirstPage();
         renderAll();
       });
     });
@@ -264,15 +379,20 @@
     if (clearBtn) {
       clearBtn.addEventListener("click", () => {
         state.districts.clear();
-        state.visibleLimit = 30;
+        resetToFirstPage();
         renderAll();
       });
     }
   }
 
   function renderCategoryPills() {
+    const allWrap = document.getElementById("category-all-wrap");
     const el = document.getElementById("category-pills");
-    el.innerHTML = CATEGORIES.map((cat) => {
+    const toggleBtn = document.getElementById("toggle-categories-btn");
+    const toggleLabel = document.getElementById("toggle-categories-label");
+    if (!el) return;
+
+    const buildCatBtn = (cat) => {
       const active = state.category === cat;
       const count = ITEMS.filter((it) => matchesBaseFilters(it, { category: cat })).length;
       const emoji = cat === "全部" ? "" : `${CATEGORY_EMOJI[cat] || "📦"} `;
@@ -282,14 +402,44 @@
           <span class="pill-count num">${count}</span>
         </button>
       `;
-    }).join("");
+    };
 
-    el.querySelectorAll("[data-category]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.category = btn.dataset.category;
-        renderAll();
+    const expanded = state.categoriesExpanded;
+    el.classList.toggle("hidden", !expanded);
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", String(expanded));
+      toggleBtn.classList.toggle("has-selection", !expanded && state.category !== "全部");
+      const arrow = toggleBtn.querySelector(".sidebar-subtoggle-arrow");
+      if (arrow) arrow.textContent = expanded ? "▴" : "▾";
+    }
+    if (toggleLabel) {
+      if (expanded) {
+        toggleLabel.textContent = "收合分類";
+      } else {
+        toggleLabel.textContent =
+          state.category !== "全部" ? `展開細項分類（目前：${state.category}）` : "展開細項分類";
+      }
+    }
+
+    if (allWrap) {
+      allWrap.innerHTML = CATEGORIES.includes("全部") ? buildCatBtn("全部") : "";
+      el.innerHTML = CATEGORIES.filter((cat) => cat !== "全部").map(buildCatBtn).join("");
+    } else {
+      el.innerHTML = CATEGORIES.map(buildCatBtn).join("");
+    }
+
+    const bindContainer = (container) => {
+      if (!container) return;
+      container.querySelectorAll("[data-category]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.category = btn.dataset.category;
+          resetToFirstPage();
+          renderAll();
+        });
       });
-    });
+    };
+    bindContainer(allWrap);
+    bindContainer(el);
   }
 
   // ---------- 渲染物件卡片／列表 ----------
@@ -313,15 +463,16 @@
   }
 
   function renderMeetupBox(item) {
+    const formattedDistricts = (item.districts || []).map((d) => formatPlaceText(d));
     const districtLabel =
-      item.districts.length <= 2
-        ? item.districts.map((d) => d.replace("區", "")).join(" · ")
-        : `${item.districts
+      formattedDistricts.length <= 2
+        ? formattedDistricts.map((d) => d.replace("區", "")).join(" · ")
+        : `${formattedDistricts
             .slice(0, 2)
             .map((d) => d.replace("區", ""))
-            .join(" · ")} 等 ${item.districts.length} 區`;
+            .join(" · ")} 等 ${formattedDistricts.length} 區`;
 
-    const spotsText = (item.meetupSpots || []).join(" ／ ");
+    const spotsText = formatMeetupSpots(item.meetupSpots || [], " ／ ");
     const mrtHtml = (item.mrtStations || [])
       .map((st) => `<span class="mrt-chip">🚇 ${escapeHtml(st)}</span>`)
       .join("");
@@ -344,7 +495,7 @@
     return `
       <div class="meetup-box">
         <div class="meetup-main-line">
-          <span class="district-chip ${item.districts.length > 1 ? "multi" : ""}">${escapeHtml(
+          <span class="district-chip ${formattedDistricts.length > 1 ? "multi" : ""}">${escapeHtml(
       districtLabel
     )}</span>
           <span class="meetup-spots-text">${escapeHtml(spotsText)}</span>
@@ -354,25 +505,281 @@
     `;
   }
 
+  function getItemRenderMeta(item) {
+    const post = POSTS[item.postId];
+    const intentMeta = INTENT_META[item.intent] || INTENT_META.sell;
+    const siblings = getPostSiblings(item.postId);
+    const siblingCount = item.sourceType === "article" ? siblings.length - 1 : 0;
+    const isPinned = item.sourceType === "pinned_push";
+    const firstBoard = BOARD_BY_ID[item.boards[0]];
+    const boardShort = formatPlaceText(firstBoard ? firstBoard.short : item.boards[0] || "");
+    const sourceText = isPinned ? `[置底串]` : `[${boardShort}]`;
+    const priceDisplay = formatPriceDisplay(item);
+    const priceClass =
+      item.intent === "free" ? "is-free" : item.intent === "swap" ? "is-swap" : "";
+    const hasImg = Array.isArray(item.images) && item.images.length > 0;
+    const districtAlt = (item.districts || []).map((d) => formatPlaceText(d)).join("、") || "雙北面交";
+    return {
+      post,
+      intentMeta,
+      siblingCount,
+      isPinned,
+      sourceText,
+      priceDisplay,
+      priceClass,
+      hasImg,
+      districtAlt,
+    };
+  }
+
+  function renderCardItem(item, index) {
+    const {
+      post,
+      intentMeta,
+      siblingCount,
+      isPinned,
+      sourceText,
+      priceDisplay,
+      priceClass,
+      hasImg,
+      districtAlt,
+    } = getItemRenderMeta(item);
+
+    const mediaContent = hasImg
+      ? `<img src="${escapeHtml(item.images[0])}" alt="${escapeHtml(item.title)}｜${escapeHtml(
+          districtAlt
+        )}" ${index < 3 ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallback-id="${item.id}" />`
+      : buildPlaceholderHtml(item);
+
+    const mediaHtml = `<div class="card-media" data-open-item="${item.id}">
+        ${mediaContent}
+        <span class="board-tag-overlay num ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
+        ${renderStatusRibbon(item.status)}
+        ${
+          hasImg && item.images.length > 1
+            ? `<span class="photo-count-badge num">${item.images.length}</span>`
+            : ""
+        }
+      </div>`;
+
+    const spotsCompact = formatMeetupSpots(item.meetupSpots || [], "／");
+    const primaryPlace =
+      item.mrtStations && item.mrtStations.length > 0
+        ? `捷運${item.mrtStations[0]}`
+        : spotsCompact || districtAlt;
+    const compactMetaText = `${primaryPlace} · ${item.condition || "二手"}`;
+
+    return `
+      <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${item.id}">
+        ${mediaHtml}
+        <div class="card-body">
+          <div class="card-main-top">
+            <div class="card-title card-title-heading">
+              <button type="button" class="item-title-btn" data-open-item="${item.id}">
+                ${escapeHtml(item.title)}
+              </button>
+            </div>
+            <div class="card-price-row">
+              <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+              ${
+                item.intent === "free"
+                  ? ""
+                  : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
+              }
+            </div>
+          </div>
+
+          <div class="card-meta-pills">
+            <span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(compactMetaText)}">${escapeHtml(compactMetaText)}</span>
+            ${
+              item.pickupConstraints
+                ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
+                : ""
+            }
+            ${
+              siblingCount > 0
+                ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+                : ""
+            }
+          </div>
+
+          <div class="card-footer">
+            <div class="author-meta">
+              <span class="num">${escapeHtml(item.postedShort)}</span>
+            </div>
+            <div class="card-actions">
+              <a class="origin-text-link num" href="${escapeHtml(
+                post ? post.pttUrl : "#"
+              )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderListItem(item, index) {
+    const {
+      post,
+      intentMeta,
+      siblingCount,
+      isPinned,
+      sourceText,
+      priceDisplay,
+      priceClass,
+      hasImg,
+      districtAlt,
+    } = getItemRenderMeta(item);
+
+    const mediaContent = hasImg
+      ? `<img src="${escapeHtml(item.images[0])}" alt="${escapeHtml(item.title)}｜${escapeHtml(
+          districtAlt
+        )}" ${index < 3 ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallback-id="${item.id}" />`
+      : buildPlaceholderHtml(item);
+
+    return `
+      <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${item.id}">
+        <div class="card-media" data-open-item="${item.id}">
+          ${mediaContent}
+          ${
+            hasImg && item.images.length > 1
+              ? `<span class="photo-count-badge num">${item.images.length}</span>`
+              : ""
+          }
+        </div>
+
+        <div class="card-body">
+          <div class="list-top-meta">
+            <div class="list-top-badges">
+              <span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>
+              <span class="source-badge ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
+              ${
+                item.status === "closed"
+                  ? `<span class="list-status-pill is-closed">已結束</span>`
+                  : item.status === "pending"
+                  ? `<span class="list-status-pill is-pending">洽中</span>`
+                  : ""
+              }
+              ${
+                siblingCount > 0
+                  ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+                  : ""
+              }
+            </div>
+          </div>
+
+          <div class="card-title card-title-heading">
+            <button type="button" class="item-title-btn" data-open-item="${item.id}">
+              ${escapeHtml(item.title)}
+            </button>
+          </div>
+
+          ${renderMeetupBox(item)}
+
+          <div class="list-price-bar">
+            <span class="condition-chip">${escapeHtml(item.condition || "二手")}</span>
+            <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+          </div>
+
+          <div class="card-footer">
+            <div class="author-meta">
+              <span class="author-name">${escapeHtml(item.author)}</span>
+              <span class="num">${escapeHtml(item.postedShort)}</span>
+            </div>
+            <div class="card-actions">
+              <a class="origin-text-link num" href="${escapeHtml(
+                post ? post.pttUrl : "#"
+              )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderPagination(totalItems, totalPages) {
+    const bar = document.getElementById("pagination-bar");
+    if (!bar) return;
+
+    if (totalItems === 0 || totalPages <= 1) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+
+    bar.classList.remove("hidden");
+    const isMobile = window.innerWidth <= 640;
+    const prevDisabled = state.page <= 1 ? "disabled" : "";
+    const nextDisabled = state.page >= totalPages ? "disabled" : "";
+
+    let middleHtml = "";
+    if (isMobile) {
+      middleHtml = `<span class="page-indicator num">第 ${state.page} / ${totalPages} 頁</span>`;
+    } else {
+      const maxButtons = 5;
+      let startPage = Math.max(1, state.page - Math.floor(maxButtons / 2));
+      let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+      if (endPage - startPage + 1 < maxButtons) {
+        startPage = Math.max(1, endPage - maxButtons + 1);
+      }
+      const pageBtns = [];
+      for (let p = startPage; p <= endPage; p++) {
+        pageBtns.push(
+          `<button type="button" class="page-btn num ${p === state.page ? "active" : ""}" data-page="${p}" ${
+            p === state.page ? 'aria-current="page"' : ""
+          }>${p}</button>`
+        );
+      }
+      middleHtml = pageBtns.join("");
+    }
+
+    bar.innerHTML = `
+      <button type="button" class="page-btn page-prev" data-page="${state.page - 1}" ${prevDisabled}>上一頁</button>
+      ${middleHtml}
+      <button type="button" class="page-btn page-next" data-page="${state.page + 1}" ${nextDisabled}>下一頁</button>
+    `;
+
+    bar.querySelectorAll("[data-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        const target = Number(btn.dataset.page);
+        if (!Number.isFinite(target) || target < 1 || target > totalPages || target === state.page) return;
+        state.page = target;
+        syncPaginationUrl();
+        renderItems();
+        scrollToItemsTop();
+      });
+    });
+  }
+
   function renderItems() {
     const container = document.getElementById("items-container");
     const countEl = document.getElementById("result-count");
     const resetBtn = document.getElementById("reset-filters-btn");
-    const loadMoreWrap = document.getElementById("load-more-wrap");
-    const loadMoreBtn = document.getElementById("load-more-btn");
+    const mobileResetBtn = document.getElementById("mobile-filter-reset");
 
     container.className = `items-container view-${state.view}`;
     const allItems = getFilteredItems();
-    const items = allItems.slice(0, state.visibleLimit);
-
-    countEl.textContent = `顯示 ${allItems.length} 件物件`;
-    resetBtn.classList.toggle("hidden", !hasCustomFilters());
-
-    if (loadMoreWrap && loadMoreBtn) {
-      const remaining = allItems.length - items.length;
-      loadMoreWrap.classList.toggle("hidden", remaining <= 0);
-      loadMoreBtn.textContent = `載入更多物件（尚有 ${remaining} 件）`;
+    const totalPages = Math.max(1, Math.ceil(allItems.length / state.perPage));
+    if (state.page > totalPages) {
+      state.page = 1;
+      syncPaginationUrl();
     }
+
+    const startIdx = (state.page - 1) * state.perPage;
+    const items = allItems.slice(startIdx, startIdx + state.perPage);
+
+    if (allItems.length === 0) {
+      countEl.textContent = "顯示 0 件物件";
+    } else if (totalPages > 1) {
+      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + items.length} / 共 ${allItems.length} 件`;
+    } else {
+      countEl.textContent = `顯示 ${allItems.length} 件物件`;
+    }
+
+    const hasFilters = hasCustomFilters();
+    if (resetBtn) resetBtn.classList.toggle("hidden", !hasFilters);
+    if (mobileResetBtn) mobileResetBtn.disabled = !hasFilters;
 
     const mobileApplyBtn = document.getElementById("mobile-filter-apply");
     if (mobileApplyBtn) {
@@ -386,120 +793,22 @@
           <p>試著取消部分行政區、切換「全部來源」，或取消勾選「隱藏已售出／已贈出」。</p>
         </div>
       `;
+      renderPagination(0, 1);
       return;
     }
 
-    const htmlParts = [];
-    items.forEach((item, index) => {
-      const post = POSTS[item.postId];
-      const intentMeta = INTENT_META[item.intent] || INTENT_META.sell;
-      const siblings = getPostSiblings(item.postId);
-      const siblingCount = item.sourceType === "article" ? siblings.length - 1 : 0;
-      const isPinned = item.sourceType === "pinned_push";
-      const firstBoard = BOARD_BY_ID[item.boards[0]];
-      const boardShort = firstBoard ? firstBoard.short : item.boards[0] || "";
-      const sourceText = isPinned
-        ? `[置底串]`
-        : `[${boardShort}]`;
+    const isList = state.view === "list";
+    container.innerHTML = items
+      .map((item, index) => (isList ? renderListItem(item, index) : renderCardItem(item, index)))
+      .join("");
 
-      const hasImg = item.images && item.images.length > 0;
-      const mediaContent = hasImg
-        ? `<img src="${escapeHtml(item.images[0])}" alt="${escapeHtml(item.title)}｜${escapeHtml(
-            (item.districts || []).join("、") || "雙北面交"
-          )}" ${index < 3 ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallback-id="${item.id}" />`
-        : buildPlaceholderHtml(item);
-
-      const priceClass =
-        item.intent === "free" ? "is-free" : item.intent === "swap" ? "is-swap" : "";
-
-      const primaryPlace =
-        (item.mrtStations && item.mrtStations.length > 0
-          ? `捷運${item.mrtStations[0]}`
-          : (item.meetupSpots && item.meetupSpots[0]) || (item.districts && item.districts[0]) || "雙北面交");
-      const compactMetaText = `${primaryPlace} · ${item.condition || "二手"}`;
-
-      htmlParts.push(`
-          <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${item.id}">
-            <div class="card-media" data-open-item="${item.id}">
-              ${mediaContent}
-              <span class="board-tag-overlay num ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
-              ${renderStatusRibbon(item.status)}
-              ${
-                hasImg && item.images.length > 1
-                  ? `<span class="photo-count-badge num">${item.images.length}</span>`
-                  : ""
-              }
-            </div>
-
-            <div class="card-body">
-              <div class="list-top-meta">
-                <div class="list-top-badges">
-                  <span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>
-                  <span class="source-badge ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
-                  ${
-                    item.status === "closed"
-                      ? `<span class="list-status-pill is-closed">已結束</span>`
-                      : item.status === "pending"
-                      ? `<span class="list-status-pill is-pending">洽中</span>`
-                      : ""
-                  }
-                </div>
-              </div>
-
-              <div class="card-main-top">
-                <div class="card-title card-title-heading">
-                  <button type="button" class="item-title-btn" data-open-item="${item.id}">
-                    ${escapeHtml(item.title)}
-                  </button>
-                </div>
-                <div class="card-price-row">
-                  <span class="price-text num ${priceClass}">${escapeHtml(item.priceDisplay)}</span>
-                </div>
-              </div>
-
-              ${renderMeetupBox(item)}
-
-              <div class="card-meta-pills">
-                <span class="meta-pill-neutral">${escapeHtml(compactMetaText)}</span>
-                ${
-                  item.pickupConstraints
-                    ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
-                    : ""
-                }
-                ${
-                  siblingCount > 0
-                    ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
-                    : ""
-                }
-              </div>
-
-              <div class="list-price-bar">
-                <span class="condition-chip">${escapeHtml(item.condition)}</span>
-                <span class="price-text num ${priceClass}">${escapeHtml(item.priceDisplay)}</span>
-              </div>
-
-              <div class="card-footer">
-                <div class="author-meta">
-                  <span class="author-name">${escapeHtml(item.author)}</span>
-                  <span class="num">${escapeHtml(item.postedShort)}</span>
-                </div>
-                <div class="card-actions">
-                  <a class="origin-text-link num" href="${escapeHtml(
-                    post ? post.pttUrl : "#"
-                  )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
-                </div>
-              </div>
-            </div>
-          </article>
-        `);
-    });
-
-    container.innerHTML = htmlParts.join("");
+    renderPagination(allItems.length, totalPages);
 
     container.querySelectorAll("img[data-fallback-id]").forEach((img) => {
       img.addEventListener("error", () => {
         const item = ITEMS.find((x) => x.id === img.dataset.fallbackId);
         if (!item || !img.parentElement) return;
+        img.parentElement.querySelector(".photo-count-badge")?.remove();
         const wrapper = document.createElement("div");
         wrapper.innerHTML = buildPlaceholderHtml(item);
         img.replaceWith(wrapper.firstElementChild);
@@ -623,7 +932,7 @@
                   <div class="muted-small">${escapeHtml(sib.condition)} · ${escapeHtml(sib.category)}</div>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
-                  <strong class="num">${escapeHtml(sib.priceDisplay)}</strong>
+                  <strong class="num">${escapeHtml(formatPriceDisplay(sib))}</strong>
                   ${
                     sib.id === item.id
                       ? `<span class="mini-tag">目前檢視</span>`
@@ -642,6 +951,8 @@
     const mrtText = item.mrtStations && item.mrtStations.length > 0
       ? `（近捷運 ${item.mrtStations.join("、")}）`
       : "";
+    const modalDistricts = (item.districts || []).map((d) => formatPlaceText(d)).join("、");
+    const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
 
     modalBody.innerHTML = `
       ${galleryHtml}
@@ -650,7 +961,7 @@
       <div class="modal-info-grid">
         <div>
           <span class="label">價格／交換條件</span>
-          <strong class="num" style="font-size:16px;">${escapeHtml(item.priceDisplay)}</strong>
+          <strong class="num" style="font-size:16px;">${escapeHtml(formatPriceDisplay(item))}</strong>
         </div>
         <div>
           <span class="label">物品狀況</span>
@@ -658,9 +969,7 @@
         </div>
         <div style="grid-column: 1 / -1;">
           <span class="label">詳細面交地點與區域</span>
-          <strong>${escapeHtml(item.districts.join("、"))}｜${escapeHtml(
-      (item.meetupSpots || []).join(" ／ ")
-    )}${escapeHtml(mrtText)}</strong>
+          <strong>${escapeHtml(modalDistricts)}｜${escapeHtml(modalSpots)}${escapeHtml(mrtText)}</strong>
         </div>
         <div>
           <span class="label">可面交時段／條件</span>
@@ -750,7 +1059,7 @@
               <div class="muted-small">${escapeHtml(it.condition)} · ${escapeHtml(it.summary)}</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-              <strong class="num">${escapeHtml(it.priceDisplay)}</strong>
+              <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
               <button type="button" class="btn-detail" data-jump-item="${it.id}">看詳情</button>
             </div>
           </div>
@@ -782,7 +1091,7 @@
 
   function openRulesModal() {
     modalEyebrow.textContent = "爬蟲排程與收錄口徑參考";
-    modalTitle.textContent = `雙北 ${BOARDS.length} 個地方板交易／贈送規則總覽`;
+    modalTitle.textContent = `各地方板交易日與清文規則總表（目前收錄 ${BOARDS.length} 板）`;
 
     modalBody.innerHTML = `
       <p class="muted-small" style="margin:0;">
@@ -806,7 +1115,7 @@
               <tr>
                 <td>${escapeHtml(b.city || "台北市")}</td>
                 <td><strong>${escapeHtml(b.id)}</strong></td>
-                <td>${escapeHtml(b.district)}</td>
+                <td>${escapeHtml(formatPlaceText(b.district))}</td>
                 <td>${escapeHtml(b.tradeDays)}</td>
                 <td>${b.autoPurged ? "⚠ 每週定期刪" : "否"}</td>
                 <td>${b.hasPinnedThread ? "📌 已納入解析" : "—"}</td>
@@ -908,7 +1217,9 @@
 
       const foot = document.createElement("div");
       foot.className = "mobile-drawer-foot";
-      foot.innerHTML = `<button type="button" class="mobile-drawer-apply" id="mobile-filter-apply">查看結果</button>`;
+      foot.innerHTML =
+        `<button type="button" class="mobile-drawer-reset" id="mobile-filter-reset">清除篩選</button>` +
+        `<button type="button" class="mobile-drawer-apply" id="mobile-filter-apply">查看結果</button>`;
 
       body.appendChild(head);
       body.appendChild(scrollWrap);
@@ -920,6 +1231,9 @@
       };
       document.getElementById("mobile-filter-close")?.addEventListener("click", closeDrawer);
       document.getElementById("mobile-filter-apply")?.addEventListener("click", closeDrawer);
+      document.getElementById("mobile-filter-reset")?.addEventListener("click", () => {
+        resetAllFilters();
+      });
     }
   }
 
@@ -949,7 +1263,9 @@
     if (state.source === "article") activeChips.push("僅獨立文章");
     if (state.source === "pinned_push") activeChips.push("僅置底集中串");
     if (state.districts.size > 0) {
-      const distNames = [...state.districts].map((d) => d.replace("區", "")).join("、");
+      const distNames = [...state.districts]
+        .map((d) => formatPlaceText(d).replace("區", ""))
+        .join("、");
       activeChips.push(`區域：${distNames}`);
     } else if (state.city !== "all") {
       activeChips.push(`縣市：${state.city}`);
@@ -991,7 +1307,49 @@
     const headerActiveEl = document.getElementById("header-active-count");
     if (headerActiveEl) headerActiveEl.textContent = activeTotal;
     const headerSyncEl = document.getElementById("header-sync-time");
-    if (headerSyncEl) headerSyncEl.textContent = LAST_SYNC;
+    if (headerSyncEl) headerSyncEl.textContent = formatSyncTime(LAST_SYNC);
+  }
+
+  function openBoardRulesIfNeeded(shouldScroll) {
+    const target = document.getElementById("board-rules");
+    if (!target) return;
+    if (target.tagName === "DETAILS") {
+      target.open = true;
+    }
+    if (shouldScroll) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function resetAllFilters() {
+    const searchInput = document.getElementById("search-input");
+    state.search = "";
+    state.intent = PAGE_CFG.defaultIntent || "all";
+    state.source = "all";
+    state.city = PAGE_CFG.defaultCity || "all";
+    state.districts.clear();
+    state.category = PAGE_CFG.defaultCategory || "全部";
+    state.activeOnly = true;
+    state.shippingOnly = false;
+    state.hideReseller = true;
+    resetToFirstPage();
+
+    if (searchInput) searchInput.value = "";
+    const activeChk = document.getElementById("filter-active-only");
+    if (activeChk) activeChk.checked = true;
+    const shipChk = document.getElementById("filter-shipping");
+    if (shipChk) shipChk.checked = false;
+    const resellerChk = document.getElementById("filter-hide-reseller");
+    if (resellerChk) resellerChk.checked = true;
+
+    document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.intent === state.intent);
+    });
+    document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.source === "all");
+    });
+
+    renderAll();
   }
 
   async function refreshLiveData() {
@@ -1046,6 +1404,7 @@
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           state.search = e.target.value;
+          resetToFirstPage();
           renderAll();
         }, 200);
       });
@@ -1089,6 +1448,26 @@
       state.search = paramQuery.trim();
       if (searchInput) searchInput.value = state.search;
     }
+    const paramPage = Number.parseInt(params.get("page") || "", 10);
+    if (Number.isFinite(paramPage) && paramPage > 1) {
+      state.page = paramPage;
+    }
+    const paramPer = Number.parseInt(params.get("per") || "", 10);
+    if (VALID_PER_PAGES.includes(paramPer)) {
+      state.perPage = paramPer;
+    }
+    const perPageSelect = document.getElementById("per-page-select");
+    if (perPageSelect) {
+      perPageSelect.value = String(state.perPage);
+    }
+
+    // 手機版預設列表模式，桌機預設卡片模式
+    if (!userChoseView) {
+      state.view = window.innerWidth <= 768 ? "list" : "card";
+      document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.view === state.view);
+      });
+    }
     const paramIntent = params.get("intent");
     if (paramIntent) {
       const matchingTab = document.querySelector(`#intent-tabs .intent-tab[data-intent="${CSS.escape(paramIntent)}"]`);
@@ -1123,6 +1502,7 @@
         document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.intent = btn.dataset.intent;
+        resetToFirstPage();
         renderAll();
       });
     });
@@ -1132,34 +1512,49 @@
         document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.source = btn.dataset.source;
+        resetToFirstPage();
         renderAll();
       });
     });
 
-    document.getElementById("filter-active-only").addEventListener("change", (e) => {
+    document.getElementById("filter-active-only")?.addEventListener("change", (e) => {
       state.activeOnly = e.target.checked;
+      resetToFirstPage();
       renderAll();
     });
 
-    document.getElementById("filter-shipping").addEventListener("change", (e) => {
+    document.getElementById("filter-shipping")?.addEventListener("change", (e) => {
       state.shippingOnly = e.target.checked;
+      resetToFirstPage();
       renderAll();
     });
 
-    document.getElementById("filter-hide-reseller").addEventListener("change", (e) => {
+    document.getElementById("filter-hide-reseller")?.addEventListener("change", (e) => {
       state.hideReseller = e.target.checked;
+      resetToFirstPage();
       renderAll();
     });
 
-    document.getElementById("sort-select").addEventListener("change", (e) => {
+    document.getElementById("sort-select")?.addEventListener("change", (e) => {
       state.sort = e.target.value;
+      resetToFirstPage();
       renderItems();
     });
+
+    if (perPageSelect) {
+      perPageSelect.addEventListener("change", (e) => {
+        const nextPer = Number.parseInt(e.target.value, 10);
+        state.perPage = VALID_PER_PAGES.includes(nextPer) ? nextPer : 24;
+        resetToFirstPage();
+        renderItems();
+      });
+    }
 
     document.querySelectorAll(".view-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
+        userChoseView = true;
         state.view = btn.dataset.view;
         renderItems();
       });
@@ -1168,45 +1563,32 @@
     document.querySelectorAll("#city-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.city = btn.dataset.city;
-        state.visibleLimit = 30;
+        resetToFirstPage();
         renderAll();
       });
     });
 
-    const loadMoreBtn = document.getElementById("load-more-btn");
-    if (loadMoreBtn) {
-      loadMoreBtn.addEventListener("click", () => {
-        state.visibleLimit += 30;
-        renderItems();
+    document.getElementById("reset-filters-btn")?.addEventListener("click", resetAllFilters);
+
+    document.querySelectorAll('a[href="#board-rules"]').forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (window.location.hash !== "#board-rules" && window.history?.replaceState) {
+          window.history.replaceState(null, "", "#board-rules");
+        }
+        openBoardRulesIfNeeded(true);
       });
-    }
-
-    document.getElementById("reset-filters-btn").addEventListener("click", () => {
-      state.search = "";
-      state.intent = PAGE_CFG.defaultIntent || "all";
-      state.source = "all";
-      state.city = PAGE_CFG.defaultCity || "all";
-      state.districts.clear();
-      state.category = PAGE_CFG.defaultCategory || "全部";
-      state.activeOnly = true;
-      state.shippingOnly = false;
-      state.hideReseller = true;
-      state.visibleLimit = 30;
-
-      searchInput.value = "";
-      document.getElementById("filter-active-only").checked = true;
-      document.getElementById("filter-shipping").checked = false;
-      document.getElementById("filter-hide-reseller").checked = true;
-
-      document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
-        b.classList.toggle("active", b.dataset.intent === state.intent);
-      });
-      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.source === "all");
-      });
-
-      renderAll();
     });
+
+    window.addEventListener("hashchange", () => {
+      if (window.location.hash === "#board-rules") {
+        openBoardRulesIfNeeded(true);
+      }
+    });
+
+    if (window.location.hash === "#board-rules") {
+      openBoardRulesIfNeeded(true);
+    }
 
     const openRulesBtn = document.getElementById("open-rules-btn");
     if (openRulesBtn) {
@@ -1251,8 +1633,26 @@
       });
     }
 
+    document.getElementById("toggle-districts-btn")?.addEventListener("click", () => {
+      state.districtsExpanded = !state.districtsExpanded;
+      renderDistrictPills();
+    });
+
+    document.getElementById("toggle-categories-btn")?.addEventListener("click", () => {
+      state.categoriesExpanded = !state.categoriesExpanded;
+      renderCategoryPills();
+    });
+
+    let lastIsMobilePag = window.innerWidth <= 640;
     window.addEventListener("resize", () => {
       renderFilterCollapseUI();
+      const curIsMobilePag = window.innerWidth <= 640;
+      if (curIsMobilePag !== lastIsMobilePag) {
+        lastIsMobilePag = curIsMobilePag;
+        const allItems = getFilteredItems();
+        const totalPages = Math.max(1, Math.ceil(allItems.length / state.perPage));
+        renderPagination(allItems.length, totalPages);
+      }
     });
 
     const modalCloseBtn = document.getElementById("modal-close");
