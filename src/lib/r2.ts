@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261208b";
+export const ASSET_VER = "20261208c";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -71,7 +71,9 @@ export async function withEdgeCache(
 ): Promise<Response> {
   const cacheStorage = caches as unknown as { default?: Cache };
   const cache = cacheStorage?.default;
-  const cacheKey = new Request(c.req.url, { method: "GET" });
+  const keyUrl = new URL(c.req.url);
+  keyUrl.searchParams.set("__v", ASSET_VER);
+  const cacheKey = new Request(keyUrl.toString(), { method: "GET" });
 
   if (cache) {
     const cached = await cache.match(cacheKey);

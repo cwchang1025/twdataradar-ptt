@@ -2771,13 +2771,13 @@ select {
     overflow: visible;
     border-right: none;
     border-bottom: 1px solid var(--border);
-    padding: 10px 0;
+    padding: 8px 0;
   }
 
   .market-filter-aside .filter-toggle-btn {
     display: inline-flex;
     width: 100%;
-    min-height: 40px;
+    min-height: 36px;
     padding: 0 12px;
     justify-content: space-between;
     align-items: center;
@@ -2961,7 +2961,8 @@ select {
 
   .market-main-area {
     width: 100%;
-    padding: 14px 0 28px;
+    padding: 10px 0 24px;
+    gap: 10px;
   }
 
   .seo-editorial-cols {
@@ -2982,13 +2983,13 @@ select {
   }
 
   .market-main-area .toolbar-wrap {
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
   }
 
   .market-main-area .toolbar-left {
     width: 100%;
-    gap: 8px;
+    gap: 6px;
   }
 
   .market-main-area .toolbar-right {
@@ -3000,7 +3001,7 @@ select {
 
   .market-main-area .sort-select,
   .market-main-area .per-page-select {
-    height: 36px;
+    height: 34px;
     font-size: 13px;
     min-width: 0;
     flex: 1 1 auto;
@@ -3016,7 +3017,7 @@ select {
   }
 
   .market-main-area .view-switcher .seg-btn {
-    min-height: 34px;
+    min-height: 32px;
     padding: 0 10px;
   }
 

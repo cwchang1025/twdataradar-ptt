@@ -192,7 +192,7 @@ ${renderPaginationBarHtml()}
     activeNav: "trade",
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      "搜尋商品、捷運站（如萬隆/奇岩）、地標或賣家...",
+      "搜尋商品、捷運站或賣家...",
       "搜尋商品、捷運站或賣家"
     ),
     breadcrumbs: [

@@ -152,7 +152,7 @@ ${renderPaginationBarHtml()}
     activeNav: "give",
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      "搜尋贈物、捷運站（如萬隆/奇岩）、地標或作者...",
+      "搜尋贈物、捷運站或作者...",
       "搜尋贈物、捷運站或作者"
     ),
     breadcrumbs: [

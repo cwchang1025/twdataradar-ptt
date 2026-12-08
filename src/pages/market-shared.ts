@@ -637,8 +637,8 @@ ${renderPaginationBarHtml()}
     activeNav: cfg.scope,
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      "搜尋商品、捷運站、地標或賣家...",
-      "搜尋商品、捷運站或賣家"
+      isGive ? "搜尋贈物、捷運站或作者..." : "搜尋商品、捷運站或賣家...",
+      isGive ? "搜尋贈物、捷運站或作者" : "搜尋商品、捷運站或賣家"
     ),
     topbarRightHtml: `<a href="${cfg.parentPath}" class="sr-topbar-link mono">← ${escapeHtml(
       cfg.parentName
