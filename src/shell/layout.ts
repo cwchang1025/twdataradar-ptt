@@ -179,28 +179,39 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
     (function () {
       var topbar = document.querySelector(".sr-topbar");
       if (!topbar) return;
-      var lastY = window.scrollY || 0;
+      var lastY = Math.max(0, window.scrollY || 0);
+      var dir = 0;
+      var accum = 0;
       var ticking = false;
       function update() {
         ticking = false;
-        var y = window.scrollY || 0;
+        var y = Math.max(0, window.scrollY || 0);
         var active = document.activeElement;
         var searchFocused = active && topbar.contains(active);
         var overlayOpen =
           document.body.classList.contains("modal-open") ||
           document.body.classList.contains("mobile-drawer-open");
-        if (window.innerWidth > 768 || y <= 60 || searchFocused || overlayOpen) {
+        if (window.innerWidth > 768 || y <= 10 || searchFocused || overlayOpen) {
           topbar.classList.remove("is-scroll-hidden");
           lastY = y;
+          dir = 0;
+          accum = 0;
           return;
         }
-        var diff = y - lastY;
-        if (diff >= 8) {
+        var delta = y - lastY;
+        lastY = y;
+        if (delta === 0) return;
+        var nextDir = delta > 0 ? 1 : -1;
+        if (nextDir !== dir) {
+          dir = nextDir;
+          accum = Math.abs(delta);
+        } else {
+          accum += Math.abs(delta);
+        }
+        if (dir === 1 && accum > 30 && y > 80) {
           topbar.classList.add("is-scroll-hidden");
-          lastY = y;
-        } else if (diff <= -8) {
+        } else if (dir === -1 && accum > 20) {
           topbar.classList.remove("is-scroll-hidden");
-          lastY = y;
         }
       }
       window.addEventListener(
@@ -216,6 +227,8 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
       window.addEventListener("resize", function () {
         if (window.innerWidth > 768) {
           topbar.classList.remove("is-scroll-hidden");
+          dir = 0;
+          accum = 0;
         }
       });
     })();

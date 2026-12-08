@@ -2246,6 +2246,7 @@ select {
   padding: 18px 14px 28px 0;
   position: sticky;
   top: 56px;
+  min-height: calc(100vh - 56px);
   max-height: calc(100vh - 56px);
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -2551,6 +2552,73 @@ select {
   flex-wrap: wrap;
 }
 
+.sidebar-edge-rail {
+  width: 0;
+  flex-shrink: 0;
+  align-self: stretch;
+  position: relative;
+  z-index: 20;
+  overflow: visible;
+}
+
+.sidebar-edge-handle {
+  position: sticky;
+  top: 50vh;
+  transform: translateY(-50%);
+  margin-left: -1px;
+  width: 18px;
+  height: 52px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.sidebar-edge-handle:hover {
+  border-color: var(--border-hover);
+  color: var(--accent);
+  background: var(--surface-subtle);
+}
+
+.sidebar-edge-handle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+}
+
+.sidebar-edge-handle.is-collapsed svg {
+  transform: rotate(180deg);
+}
+
+.market-workspace.is-sidebar-collapsed .market-filter-aside {
+  display: none;
+}
+
+.market-workspace.is-sidebar-collapsed .sidebar-edge-handle {
+  position: fixed;
+  left: 0;
+  top: 50vh;
+  transform: translateY(-50%);
+  margin-left: 0;
+  z-index: 40;
+  border-color: var(--border-strong);
+}
+
+.market-workspace.is-sidebar-collapsed .market-main-area {
+  padding-left: 0;
+}
+
+.market-workspace.is-sidebar-collapsed .items-container.view-card {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .market-main-area .result-count {
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -2770,9 +2838,17 @@ select {
   .market-main-area .items-container.view-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .market-workspace.is-sidebar-collapsed .items-container.view-card {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 960px) {
+  .sidebar-edge-rail {
+    display: none;
+  }
+
   .market-workspace {
     flex-direction: column;
   }
@@ -2798,6 +2874,7 @@ select {
   .market-filter-aside.filter-panel.is-collapsed {
     width: 100%;
     position: static;
+    min-height: 0;
     max-height: none;
     overflow: visible;
     border-right: none;

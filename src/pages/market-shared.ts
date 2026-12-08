@@ -452,7 +452,22 @@ export function renderMarketSidebar(scope: "trade" | "give"): string {
 
         <button type="button" id="reset-filters-btn" class="text-btn hidden">清除篩選</button>
       </div>
-    </aside>`;
+    </aside>
+    <div class="sidebar-edge-rail">
+      <button
+        type="button"
+        id="desktop-sidebar-toggle"
+        class="sidebar-edge-handle"
+        title="隱藏篩選欄"
+        aria-label="隱藏篩選欄"
+        aria-expanded="true"
+        aria-controls="filter-panel"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>`;
 }
 
 export function renderMarketModalAndToast(): string {

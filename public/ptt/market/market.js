@@ -57,6 +57,7 @@
     sort: "newest",
     view: "card",
     filtersCollapsed: false,
+    desktopSidebarCollapsed: false,
     districtsExpanded: false,
     categoriesExpanded: false,
     page: 1,
@@ -1261,6 +1262,22 @@
     }
   }
 
+  function renderDesktopSidebarUI() {
+    const workspace = document.querySelector(".market-workspace");
+    const btn = document.getElementById("desktop-sidebar-toggle");
+    const isDesktop = window.innerWidth > 960;
+    const collapsed = isDesktop && state.desktopSidebarCollapsed;
+
+    if (workspace) workspace.classList.toggle("is-sidebar-collapsed", collapsed);
+    if (btn) {
+      const label = collapsed ? "顯示篩選欄" : "隱藏篩選欄";
+      btn.setAttribute("aria-expanded", String(!collapsed));
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      btn.classList.toggle("is-collapsed", collapsed);
+    }
+  }
+
   function renderFilterCollapseUI() {
     const panel = document.getElementById("filter-panel");
     const body = document.getElementById("filter-collapsible-body");
@@ -1657,6 +1674,21 @@
       });
     }
 
+    try {
+      state.desktopSidebarCollapsed = localStorage.getItem("twdr_market_sidebar_collapsed") === "1";
+    } catch (_) {
+      state.desktopSidebarCollapsed = false;
+    }
+    renderDesktopSidebarUI();
+
+    document.getElementById("desktop-sidebar-toggle")?.addEventListener("click", () => {
+      state.desktopSidebarCollapsed = !state.desktopSidebarCollapsed;
+      try {
+        localStorage.setItem("twdr_market_sidebar_collapsed", state.desktopSidebarCollapsed ? "1" : "0");
+      } catch (_) {}
+      renderDesktopSidebarUI();
+    });
+
     document.getElementById("toggle-districts-btn")?.addEventListener("click", () => {
       state.districtsExpanded = !state.districtsExpanded;
       renderDistrictPills();
@@ -1669,6 +1701,7 @@
 
     window.addEventListener("resize", () => {
       renderFilterCollapseUI();
+      renderDesktopSidebarUI();
     });
 
     const modalCloseBtn = document.getElementById("modal-close");
