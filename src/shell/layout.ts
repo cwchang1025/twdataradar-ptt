@@ -106,6 +106,8 @@ ${JSON.stringify(opts.jsonLd, null, 2).replace(/<\//g, "<\\/")}
   <link rel="stylesheet" href="/ptt/shared/swiss-radar.css?v=${ASSET_VER}" />
 ${extraCssLinks}
   <link rel="stylesheet" href="/ptt/shared/silo.css?v=${ASSET_VER}" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5030370458261229"
+     crossorigin="anonymous"></script>
 </head>
 <body>
   <header class="sr-topbar">

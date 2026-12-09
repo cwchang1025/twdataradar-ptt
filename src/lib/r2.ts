@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261208f";
+export const ASSET_VER = "20261209a";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
