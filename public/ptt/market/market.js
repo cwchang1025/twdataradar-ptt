@@ -985,7 +985,7 @@
   }
 
   function closeModal() {
-    if (lb.isOpen) closeLightbox(false);
+    if (lb.isOpen) closeLightbox(false, true);
     if (modalEl.classList.contains("hidden")) return;
     modalEl.classList.add("hidden");
     document.body.classList.remove("modal-open");
@@ -1001,7 +1001,6 @@
   const lightboxOriginLink = document.getElementById("lightbox-origin-link");
   const lightboxCloseBtn = document.getElementById("lightbox-close");
   const lightboxStage = document.getElementById("lightbox-stage");
-  const lightboxMediaWrap = document.getElementById("lightbox-media-wrap");
   const lightboxImg = document.getElementById("lightbox-img");
   const lightboxLoading = document.getElementById("lightbox-loading");
   const lightboxError = document.getElementById("lightbox-error");
@@ -1013,6 +1012,7 @@
   const LB_MIN_SCALE = 1;
   const LB_MAX_SCALE = 4;
   const LB_DOUBLE_TAP_SCALE = 2.5;
+  const LB_TRANSITION_MS = 160;
 
   const lb = {
     isOpen: false,
@@ -1025,6 +1025,7 @@
     triggerEl: null,
     loadToken: 0,
     suppressBackdropClickUntil: 0,
+    closeTimer: null,
   };
 
   const gesture = {
@@ -1219,6 +1220,10 @@
 
   function openLightbox(images, startIndex, title, triggerEl) {
     if (!lightboxEl || !Array.isArray(images) || images.length === 0) return;
+    if (lb.closeTimer) {
+      clearTimeout(lb.closeTimer);
+      lb.closeTimer = null;
+    }
     lb.isOpen = true;
     lb.images = images;
     lb.title = title || "商品";
@@ -1226,37 +1231,57 @@
     lb.triggerEl = triggerEl || document.activeElement;
     lb.suppressBackdropClickUntil = 0;
 
-    renderLightboxThumbs();
     lightboxEl.classList.remove("hidden");
     document.body.classList.add("lightbox-open");
+    renderLightboxThumbs();
     showSlide(lb.index, true);
+    void lightboxEl.offsetWidth;
+    lightboxEl.classList.add("is-visible");
 
     if (lightboxCloseBtn) lightboxCloseBtn.focus();
   }
 
-  function closeLightbox(restoreFocus = true) {
+  function closeLightbox(restoreFocus = true, immediate = false) {
     if (!lightboxEl || !lb.isOpen) return;
+    if (lb.closeTimer) {
+      clearTimeout(lb.closeTimer);
+      lb.closeTimer = null;
+    }
     lb.isOpen = false;
     lb.loadToken += 1;
-    lightboxEl.classList.add("hidden");
-    lightboxEl.classList.remove("is-dragging");
+    lightboxEl.classList.remove("is-visible", "is-dragging");
     document.body.classList.remove("lightbox-open");
-    resetZoom(false);
     resetGestureState();
-
-    if (lightboxLoading) lightboxLoading.classList.add("hidden");
-    if (lightboxError) lightboxError.classList.add("hidden");
-    if (lightboxImg) {
-      lightboxImg.onload = null;
-      lightboxImg.onerror = null;
-      lightboxImg.classList.remove("is-loading", "is-error");
-      lightboxImg.removeAttribute("src");
-    }
 
     if (restoreFocus && lb.triggerEl && lb.triggerEl.isConnected && typeof lb.triggerEl.focus === "function") {
       lb.triggerEl.focus();
     }
     lb.triggerEl = null;
+
+    const finishHide = () => {
+      resetZoom(false);
+      lightboxEl.classList.add("hidden");
+      if (lightboxLoading) lightboxLoading.classList.add("hidden");
+      if (lightboxError) lightboxError.classList.add("hidden");
+      if (lightboxImg) {
+        lightboxImg.onload = null;
+        lightboxImg.onerror = null;
+        lightboxImg.classList.remove("is-loading", "is-error");
+        lightboxImg.removeAttribute("src");
+      }
+    };
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (immediate || reduceMotion) {
+      finishHide();
+    } else {
+      lb.closeTimer = setTimeout(() => {
+        lb.closeTimer = null;
+        if (!lb.isOpen) finishHide();
+      }, LB_TRANSITION_MS);
+    }
   }
 
   function initLightboxEvents() {
@@ -1273,7 +1298,7 @@
     lightboxEl.addEventListener("click", (e) => {
       if (!lb.isOpen) return;
       if (Date.now() < lb.suppressBackdropClickUntil) return;
-      if (e.target === lightboxEl || e.target === lightboxStage || e.target === lightboxMediaWrap) {
+      if (e.target === lightboxEl) {
         closeLightbox();
       }
     });
