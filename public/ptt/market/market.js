@@ -830,14 +830,32 @@
     renderPagination(allItems.length, totalPages);
 
     container.querySelectorAll("img[data-fallback-id]").forEach((img) => {
-      img.addEventListener("error", () => {
-        const item = ITEMS.find((x) => x.id === img.dataset.fallbackId);
+      const item = ITEMS.find((x) => x.id === img.dataset.fallbackId);
+      const images =
+        item && Array.isArray(item.images)
+          ? Array.from(new Set(item.images.filter(Boolean)))
+          : [];
+      let currentIdx = 0;
+
+      img.onerror = () => {
+        currentIdx += 1;
+        if (currentIdx < images.length) {
+          img.src = images[currentIdx];
+          return;
+        }
+        img.onerror = null;
         if (!item || !img.parentElement) return;
+        const card = img.closest(".item-card");
         img.parentElement.querySelector(".photo-count-badge")?.remove();
         const wrapper = document.createElement("div");
         wrapper.innerHTML = buildPlaceholderHtml(item);
-        img.replaceWith(wrapper.firstElementChild);
-      });
+        if (wrapper.firstElementChild) {
+          img.replaceWith(wrapper.firstElementChild);
+        }
+        if (card && state.view === "list") {
+          card.classList.add("no-image");
+        }
+      };
     });
 
     container.querySelectorAll("[data-card-item]").forEach((card) => {
@@ -1029,9 +1047,14 @@
     `;
 
     modalBody.querySelectorAll(".modal-gallery img").forEach((img) => {
-      img.addEventListener("error", () => {
-        img.parentElement.remove();
-      });
+      img.onerror = () => {
+        img.onerror = null;
+        const gallery = img.closest(".modal-gallery");
+        img.parentElement?.remove();
+        if (gallery && gallery.children.length === 0) {
+          gallery.remove();
+        }
+      };
     });
 
     const copyBtn = document.getElementById("copy-author-btn");
