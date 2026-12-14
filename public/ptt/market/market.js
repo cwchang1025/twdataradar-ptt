@@ -515,7 +515,7 @@
       <div class="media-placeholder ${isPinned ? "is-pinned" : ""}">
         <span class="placeholder-emoji" aria-hidden="true">${isPinned ? "📌" : emoji}</span>
         <span class="placeholder-label">${isPinned ? "置底集中串推文" : escapeHtml(item.category)}</span>
-        <span class="placeholder-sub">${isPinned ? "文字刊登・點此看原推文" : "賣家未附實品圖"}</span>
+        <span class="placeholder-sub">${isPinned ? "文字刊登・點此看原推文" : "暫無預覽圖・點擊看詳情"}</span>
       </div>
     `;
   }
