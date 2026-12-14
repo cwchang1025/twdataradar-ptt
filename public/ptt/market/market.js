@@ -1001,6 +1001,7 @@
   const lightboxOriginLink = document.getElementById("lightbox-origin-link");
   const lightboxCloseBtn = document.getElementById("lightbox-close");
   const lightboxStage = document.getElementById("lightbox-stage");
+  const lightboxMediaWrap = document.getElementById("lightbox-media-wrap");
   const lightboxImg = document.getElementById("lightbox-img");
   const lightboxLoading = document.getElementById("lightbox-loading");
   const lightboxError = document.getElementById("lightbox-error");
@@ -1154,6 +1155,7 @@
     const url = lb.images[clampedIndex];
     const total = lb.images.length;
     const isSingle = total <= 1;
+    lightboxEl.classList.toggle("is-single", isSingle);
 
     if (lightboxCounter) lightboxCounter.textContent = `${clampedIndex + 1} / ${total}`;
     if (lightboxOriginLink) lightboxOriginLink.href = url;
@@ -1298,7 +1300,7 @@
     lightboxEl.addEventListener("click", (e) => {
       if (!lb.isOpen) return;
       if (Date.now() < lb.suppressBackdropClickUntil) return;
-      if (e.target === lightboxEl) {
+      if (e.target === lightboxEl || e.target === lightboxStage || e.target === lightboxMediaWrap) {
         closeLightbox();
       }
     });

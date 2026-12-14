@@ -525,30 +525,30 @@ export function renderMarketModalAndToast(): string {
   </div>
 
   <div id="image-lightbox" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="商品圖片檢視" tabindex="-1">
-    <div class="lightbox-dialog">
-      <div class="lightbox-topbar">
-        <span id="lightbox-counter" class="lightbox-counter num" aria-live="polite">1 / 1</span>
-        <div class="lightbox-topbar-actions">
-          <a id="lightbox-origin-link" class="lightbox-action-btn" href="#" target="_blank" rel="nofollow noopener noreferrer">開啟原圖 ↗</a>
-          <button type="button" id="lightbox-close" class="lightbox-close-btn" aria-label="關閉圖片檢視">✕</button>
-        </div>
+    <div class="lightbox-topbar">
+      <span id="lightbox-counter" class="lightbox-counter num" aria-live="polite">1 / 1</span>
+      <div class="lightbox-topbar-actions">
+        <a id="lightbox-origin-link" class="lightbox-action-btn" href="#" target="_blank" rel="nofollow noopener noreferrer">開啟原圖 ↗</a>
+        <button type="button" id="lightbox-close" class="lightbox-close-btn" aria-label="關閉圖片檢視">✕</button>
       </div>
-      <div class="lightbox-stage" id="lightbox-stage">
-        <button type="button" id="lightbox-prev" class="lightbox-nav-btn lightbox-prev" aria-label="上一張圖片">‹</button>
-        <div class="lightbox-media-wrap" id="lightbox-media-wrap">
-          <div id="lightbox-loading" class="lightbox-loading hidden" role="status" aria-label="圖片載入中">
-            <span class="lightbox-spinner" aria-hidden="true"></span>
-          </div>
-          <div id="lightbox-error" class="lightbox-error hidden">
-            <span>圖片無法直接載入</span>
-            <a id="lightbox-error-link" class="lightbox-error-link" href="#" target="_blank" rel="nofollow noopener noreferrer">點此開啟原圖 ↗</a>
-          </div>
-          <img id="lightbox-img" class="lightbox-img" alt="" draggable="false" referrerpolicy="no-referrer" />
-        </div>
-        <button type="button" id="lightbox-next" class="lightbox-nav-btn lightbox-next" aria-label="下一張圖片">›</button>
-      </div>
-      <div id="lightbox-thumbs" class="lightbox-thumbs" role="tablist" aria-label="商品圖片縮圖列表"></div>
     </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <div class="lightbox-media-wrap" id="lightbox-media-wrap">
+        <div id="lightbox-loading" class="lightbox-loading hidden" role="status" aria-label="圖片載入中">
+          <span class="lightbox-spinner" aria-hidden="true"></span>
+        </div>
+        <div id="lightbox-error" class="lightbox-error hidden">
+          <span>圖片無法直接載入</span>
+          <a id="lightbox-error-link" class="lightbox-error-link" href="#" target="_blank" rel="nofollow noopener noreferrer">點此開啟原圖 ↗</a>
+        </div>
+        <img id="lightbox-img" class="lightbox-img" alt="" draggable="false" referrerpolicy="no-referrer" />
+      </div>
+    </div>
+    <div class="lightbox-nav-layer">
+      <button type="button" id="lightbox-prev" class="lightbox-nav-btn lightbox-prev" aria-label="上一張圖片">‹</button>
+      <button type="button" id="lightbox-next" class="lightbox-nav-btn lightbox-next" aria-label="下一張圖片">›</button>
+    </div>
+    <div id="lightbox-thumbs" class="lightbox-thumbs" role="tablist" aria-label="商品圖片縮圖列表"></div>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>`;
