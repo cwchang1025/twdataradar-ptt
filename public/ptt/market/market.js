@@ -44,7 +44,8 @@
 
   const VALID_PER_PAGES = [24, 48, 96];
 
-  const LAST_CITY_STORAGE_KEY = "twdr_market_last_city";
+  const LOCATION_PREF_KEY = "twdr_market_location_pref_v2";
+  const LEGACY_CITY_STORAGE_KEY = "twdr_market_last_city";
 
   const DEFAULT_REGION_GROUPS = [
     { id: "north-core", label: "北北基", cities: [{ city: "台北市", short: "台北" }, { city: "新北市", short: "新北" }, { city: "基隆市", short: "基隆" }] },
@@ -61,10 +62,30 @@
       : DEFAULT_REGION_GROUPS;
 
   const CITY_SHORT = {};
+  const SHORT_TO_CITY = {};
+  const CITY_ORDER = [];
+  const REGION_BY_ID = {};
+  const REGION_BY_CITY = {};
+
   for (const grp of REGION_GROUPS) {
+    REGION_BY_ID[grp.id] = grp;
     for (const entry of grp.cities || []) {
-      if (entry && entry.city) CITY_SHORT[entry.city] = entry.short || entry.city;
+      if (!entry || !entry.city) continue;
+      const short = entry.short || entry.city;
+      CITY_SHORT[entry.city] = short;
+      SHORT_TO_CITY[short] = entry.city;
+      SHORT_TO_CITY[entry.city] = entry.city;
+      CITY_ORDER.push(entry.city);
+      REGION_BY_CITY[entry.city] = grp.id;
     }
+  }
+
+  function normalizeCityName(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed || trimmed === "all") return null;
+    if (SHORT_TO_CITY[trimmed]) return SHORT_TO_CITY[trimmed];
+    if (getKnownCities().includes(trimmed)) return trimmed;
+    return null;
   }
 
   function getKnownCities() {
@@ -75,25 +96,35 @@
     return Array.from(set);
   }
 
-  let initialUrlCity = null;
+  function getOrderedCities(iterable) {
+    const list = Array.from(iterable || []);
+    return list.sort((a, b) => {
+      const ia = CITY_ORDER.indexOf(a);
+      const ib = CITY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, "zh-Hant");
+    });
+  }
+
   let hasUrlLocationParam = false;
 
   const state = {
     search: "",
     intent: "all",
     source: "all",
-    city: "all", // all | 台北市 | 新北市 | 基隆市 | 桃園市 | 台中市 | 台南市 | 高雄市
-    districts: new Set(),
+    selectedCities: new Set(),
+    selectedDistrictsByCity: new Map(), // city -> Set<district>
+    includeShipping: false,
+    includeOnline: false,
+    expandedDistrictCity: null,
+    openPanel: null, // null | "location" | "category" | "more"
     category: "全部",
     activeOnly: true,
-    shippingOnly: false,
     hideReseller: true,
     sort: "newest",
     view: "card",
-    filtersCollapsed: false,
-    desktopSidebarCollapsed: false,
-    districtsExpanded: false,
-    categoriesExpanded: false,
     page: 1,
     perPage: 24,
   };
@@ -139,20 +170,74 @@
     return `捷運${s}`;
   }
 
-  function savePreferredCity(city) {
-    if (PAGE_CFG.defaultCity) return;
+  function hasAnyDistrictSelected(distMap = state.selectedDistrictsByCity) {
+    if (!distMap) return false;
+    for (const dSet of distMap.values()) {
+      if (dSet && dSet.size > 0) return true;
+    }
+    return false;
+  }
+
+  function hasLocationSelection(
+    selCities = state.selectedCities,
+    selDistMap = state.selectedDistrictsByCity
+  ) {
+    return (selCities && selCities.size > 0) || hasAnyDistrictSelected(selDistMap);
+  }
+
+  function isStaticSeoSubpage() {
+    return Boolean(PAGE_CFG.defaultCity || PAGE_CFG.defaultCategory || PAGE_CFG.defaultIntent);
+  }
+
+  function saveLocationPreference() {
+    if (isStaticSeoSubpage()) return;
     try {
-      if (!city || city === "all") {
-        localStorage.removeItem(LAST_CITY_STORAGE_KEY);
-      } else {
-        localStorage.setItem(LAST_CITY_STORAGE_KEY, city);
+      const districtsObj = {};
+      for (const [city, dSet] of state.selectedDistrictsByCity.entries()) {
+        if (dSet && dSet.size > 0) {
+          districtsObj[city] = Array.from(dSet);
+        }
       }
+      const payload = {
+        cities: Array.from(state.selectedCities),
+        districts: districtsObj,
+        ship: Boolean(state.includeShipping),
+        online: Boolean(state.includeOnline),
+      };
+      localStorage.setItem(LOCATION_PREF_KEY, JSON.stringify(payload));
+      localStorage.removeItem(LEGACY_CITY_STORAGE_KEY);
     } catch (_) {}
   }
 
-  function syncShippingCardUI() {
-    const card = document.getElementById("shipping-quick-card");
-    if (card) card.classList.toggle("is-active", Boolean(state.shippingOnly));
+  function isOnlineItem(item) {
+    return Boolean(item && item.deliveryMode === "online");
+  }
+
+  function isShippingOnlyItem(item) {
+    return Boolean(item && item.deliveryMode === "shipping_only");
+  }
+
+  function isPhysicalShippingItem(item) {
+    return Boolean(
+      item &&
+        !isOnlineItem(item) &&
+        (item.deliveryMode === "shipping_only" ||
+          item.deliveryMode === "meetup_shipping" ||
+          Boolean(item.shipping))
+    );
+  }
+
+  function isNonMeetupItem(item) {
+    return isOnlineItem(item) || isShippingOnlyItem(item);
+  }
+
+  function getItemCities(item) {
+    if (!item) return [];
+    if (Array.isArray(item.cities) && item.cities.length > 0) {
+      return item.cities;
+    }
+    const fallback = item.boards && item.boards[0] ? BOARD_BY_ID[item.boards[0]]?.city : null;
+    return fallback ? [fallback] : [];
   }
 
   function formatPriceDisplay(item) {
@@ -172,18 +257,6 @@
       return `$${item.price.toLocaleString("en-US")}`;
     }
     return "依原文";
-  }
-
-  function isOnlineItem(item) {
-    return Boolean(item && item.deliveryMode === "online");
-  }
-
-  function isShippingOnlyItem(item) {
-    return Boolean(item && item.deliveryMode === "shipping_only");
-  }
-
-  function isNonMeetupItem(item) {
-    return isOnlineItem(item) || isShippingOnlyItem(item);
   }
 
   function getNonMeetupLabel(item) {
@@ -253,15 +326,81 @@
     return hasDetailNote ? `${joined}（細址站內信約）` : joined;
   }
 
-  function syncPaginationUrl() {
+  function syncFilterUrl() {
     if (typeof window === "undefined" || !window.history || !window.history.replaceState) return;
     try {
       const url = new URL(window.location.href);
-      if (state.page > 1) url.searchParams.set("page", String(state.page));
-      else url.searchParams.delete("page");
+      const sp = url.searchParams;
 
-      if (state.perPage !== 24) url.searchParams.set("per", String(state.perPage));
-      else url.searchParams.delete("per");
+      // 清除舊式與現有篩選參數再依目前狀態重建
+      sp.delete("city");
+      sp.delete("cities");
+      sp.delete("district");
+      sp.delete("districts");
+      sp.delete("ship");
+      sp.delete("online");
+      sp.delete("q");
+      sp.delete("intent");
+      sp.delete("category");
+      sp.delete("source");
+      sp.delete("active");
+      sp.delete("reseller");
+      sp.delete("sort");
+      sp.delete("page");
+      sp.delete("per");
+
+      const fullCities = getOrderedCities(state.selectedCities);
+      const partialEntries = [];
+      for (const city of getOrderedCities(state.selectedDistrictsByCity.keys())) {
+        const dSet = state.selectedDistrictsByCity.get(city);
+        if (dSet && dSet.size > 0) {
+          partialEntries.push([city, Array.from(dSet)]);
+        }
+      }
+
+      const isPageDefaultCityOnly =
+        Boolean(PAGE_CFG.defaultCity) &&
+        fullCities.length === 1 &&
+        fullCities[0] === PAGE_CFG.defaultCity &&
+        partialEntries.length === 0;
+
+      if (!isPageDefaultCityOnly) {
+        if (fullCities.length === 0 && partialEntries.length === 1) {
+          const [onlyCity, distList] = partialEntries[0];
+          if (!PAGE_CFG.defaultCity || onlyCity !== PAGE_CFG.defaultCity) {
+            sp.set("cities", CITY_SHORT[onlyCity] || onlyCity);
+          }
+          sp.set("district", distList.join(","));
+        } else {
+          if (fullCities.length > 0) {
+            sp.set("cities", fullCities.map((c) => CITY_SHORT[c] || c).join(","));
+          }
+          if (partialEntries.length > 0) {
+            const tokens = [];
+            for (const [city, distList] of partialEntries) {
+              const short = CITY_SHORT[city] || city;
+              for (const d of distList) {
+                tokens.push(`${short}:${d}`);
+              }
+            }
+            if (tokens.length > 0) {
+              sp.set("districts", tokens.join(","));
+            }
+          }
+        }
+      }
+
+      if (state.includeShipping) sp.set("ship", "1");
+      if (state.includeOnline) sp.set("online", "1");
+      if (state.search.trim()) sp.set("q", state.search.trim());
+      if (state.intent !== (PAGE_CFG.defaultIntent || "all")) sp.set("intent", state.intent);
+      if (state.category !== (PAGE_CFG.defaultCategory || "全部")) sp.set("category", state.category);
+      if (state.source !== "all") sp.set("source", state.source);
+      if (!state.activeOnly) sp.set("active", "0");
+      if (!state.hideReseller) sp.set("reseller", "1");
+      if (state.sort !== "newest") sp.set("sort", state.sort);
+      if (state.page > 1) sp.set("page", String(state.page));
+      if (state.perPage !== 24) sp.set("per", String(state.perPage));
 
       const nextUrl = `${url.pathname}${url.search}${url.hash}`;
       const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -271,16 +410,24 @@
     } catch (_) {}
   }
 
+  function syncPaginationUrl() {
+    syncFilterUrl();
+  }
+
   function resetToFirstPage() {
     state.page = 1;
-    syncPaginationUrl();
+    syncFilterUrl();
   }
 
   function scrollToItemsTop() {
     const mainArea = document.querySelector(".market-main-area") || document.getElementById("items-container");
     if (!mainArea) return;
     const topbar = document.querySelector(".sr-topbar");
-    const offset = (topbar ? topbar.offsetHeight : 56) + 8;
+    const bar = document.getElementById("market-filter-bar");
+    const offset =
+      (topbar && window.innerWidth > 768 ? topbar.offsetHeight : 0) +
+      (bar ? bar.offsetHeight : 48) +
+      8;
     const top = Math.max(0, mainArea.getBoundingClientRect().top + window.scrollY - offset);
     window.scrollTo({ top, behavior: "smooth" });
   }
@@ -308,43 +455,66 @@
 
   // ---------- 篩選與排序 ----------
 
+  function matchesLocation(item, selCities, selDistMap) {
+    const itemCities = getItemCities(item);
+    for (const c of itemCities) {
+      if (selCities.has(c)) return true;
+    }
+    if (selDistMap && selDistMap.size > 0) {
+      const itemDistricts = Array.isArray(item.districts) ? item.districts : [];
+      for (const [city, dSet] of selDistMap.entries()) {
+        if (!dSet || dSet.size === 0) continue;
+        if (!itemCities.includes(city)) continue;
+        if (itemDistricts.some((d) => dSet.has(d))) return true;
+      }
+    }
+    return false;
+  }
+
+  function matchesDelivery(item, incShip, incOnline) {
+    if (incShip && isPhysicalShippingItem(item)) return true;
+    if (incOnline && isOnlineItem(item)) return true;
+    return false;
+  }
+
   function matchesBaseFilters(item, overrides = {}) {
     const intent = overrides.intent ?? state.intent;
     const source = overrides.source ?? state.source;
-    const city = overrides.city ?? state.city;
-    const districts = overrides.districts ?? state.districts;
     const category = overrides.category ?? state.category;
+    const selCities = overrides.selectedCities ?? state.selectedCities;
+    const selDistMap = overrides.selectedDistrictsByCity ?? state.selectedDistrictsByCity;
+    const incShip = overrides.includeShipping ?? state.includeShipping;
+    const incOnline = overrides.includeOnline ?? state.includeOnline;
+    const ignoreLocAndDelivery = Boolean(overrides.ignoreLocationAndDelivery);
 
     if (state.activeOnly && item.status !== "available" && item.status !== "pending") {
       return false;
     }
-    if (state.shippingOnly && !item.shipping) return false;
     if (state.hideReseller && item.isReseller) return false;
 
     if (intent !== "all" && item.intent !== intent) return false;
     if (source !== "all" && item.sourceType !== source) return false;
-
-    if (city !== "all") {
-      const itemCities =
-        Array.isArray(item.cities) && item.cities.length > 0
-          ? item.cities
-          : [BOARD_BY_ID[item.boards[0]]?.city].filter(Boolean);
-      if (!itemCities.includes(city)) return false;
-    }
-
-    if (districts.size > 0) {
-      const itemDistricts = Array.isArray(item.districts) ? item.districts : [];
-      const hit = itemDistricts.some((d) => districts.has(d));
-      if (!hit) return false;
-    }
-
     if (category !== "全部" && item.category !== category) return false;
+
+    if (!ignoreLocAndDelivery) {
+      const hasLoc = hasLocationSelection(selCities, selDistMap);
+      const hasDelivery = Boolean(incShip || incOnline);
+      if (hasLoc && hasDelivery) {
+        if (!matchesLocation(item, selCities, selDistMap) && !matchesDelivery(item, incShip, incOnline)) {
+          return false;
+        }
+      } else if (!hasLoc && hasDelivery) {
+        if (!matchesDelivery(item, incShip, incOnline)) return false;
+      } else if (hasLoc && !hasDelivery) {
+        if (!matchesLocation(item, selCities, selDistMap)) return false;
+      }
+    }
 
     const q = state.search.trim().toLowerCase();
     if (q) {
       const post = POSTS[item.postId];
       const deliverySearchText = isOnlineItem(item)
-        ? "線上轉贈 無須面交"
+        ? "線上轉贈 線上票券 無須面交"
         : isShippingOnlyItem(item)
         ? "僅寄送 純寄送 店到店 無須面交"
         : "";
@@ -360,9 +530,9 @@
         item.meetupTime || "",
         item.pickupConstraints || "",
         item.author,
-        item.districts.join(" "),
-        item.boards.join(" "),
-        item.tags.join(" "),
+        (item.districts || []).join(" "),
+        (item.boards || []).join(" "),
+        (item.tags || []).join(" "),
         item.pushRaw || "",
         post ? post.title : "",
       ]
@@ -406,83 +576,238 @@
     return list;
   }
 
+  function isLocationAtDefault() {
+    if (PAGE_CFG.defaultCity) {
+      return (
+        state.selectedCities.size === 1 &&
+        state.selectedCities.has(PAGE_CFG.defaultCity) &&
+        !hasAnyDistrictSelected()
+      );
+    }
+    return !hasLocationSelection();
+  }
+
   function hasCustomFilters() {
     return (
       state.search.trim() !== "" ||
-      state.intent !== "all" ||
+      state.intent !== (PAGE_CFG.defaultIntent || "all") ||
       state.source !== "all" ||
-      state.city !== "all" ||
-      state.districts.size > 0 ||
-      state.category !== "全部" ||
+      !isLocationAtDefault() ||
+      state.category !== (PAGE_CFG.defaultCategory || "全部") ||
       !state.activeOnly ||
-      state.shippingOnly ||
-      !state.hideReseller
+      state.includeShipping ||
+      state.includeOnline ||
+      !state.hideReseller ||
+      state.sort !== "newest"
     );
   }
 
-  // ---------- 渲染篩選器 ----------
+  // ---------- 渲染篩選器與面板 ----------
 
-  function getCityTotalCounts() {
-    const counts = {};
-    let total = 0;
+  function computeLocationCounts() {
+    const cityCounts = {};
+    const regionCounts = {};
+    const districtCountsByCity = {};
+
     for (const it of ITEMS) {
-      if (!matchesBaseFilters(it, {
-        intent: "all",
-        source: "all",
-        city: "all",
-        districts: new Set(),
-        category: "全部",
-      })) {
-        continue;
-      }
-      total++;
-      const cList =
-        Array.isArray(it.cities) && it.cities.length > 0
-          ? it.cities
-          : [BOARD_BY_ID[it.boards[0]]?.city].filter(Boolean);
-      for (const c of cList) {
-        if (c) counts[c] = (counts[c] || 0) + 1;
+      if (!matchesBaseFilters(it, { ignoreLocationAndDelivery: true })) continue;
+      const itemCities = getItemCities(it);
+      const seenCities = new Set();
+      const seenRegions = new Set();
+      const itemDistricts = Array.isArray(it.districts) ? it.districts : [];
+
+      for (const c of itemCities) {
+        if (!c || seenCities.has(c)) continue;
+        seenCities.add(c);
+        cityCounts[c] = (cityCounts[c] || 0) + 1;
+
+        const rId = REGION_BY_CITY[c];
+        if (rId && !seenRegions.has(rId)) {
+          seenRegions.add(rId);
+          regionCounts[rId] = (regionCounts[rId] || 0) + 1;
+        }
+
+        if (!districtCountsByCity[c]) districtCountsByCity[c] = new Map();
+        const dMap = districtCountsByCity[c];
+        const seenD = new Set();
+        for (const rawD of itemDistricts) {
+          const d = String(rawD || "").trim();
+          if (!d || seenD.has(d)) continue;
+          seenD.add(d);
+          dMap.set(d, (dMap.get(d) || 0) + 1);
+        }
       }
     }
-    return { counts, total };
+
+    return { cityCounts, regionCounts, districtCountsByCity };
   }
 
-  function applyCitySelection(nextCity, persist = true) {
-    state.city = nextCity || "all";
-    state.districts.clear();
-    state.districtsExpanded = false;
-    if (persist) savePreferredCity(state.city);
-    resetToFirstPage();
-    renderAll();
-  }
+  function getCityDistrictEntries(city, districtCountsByCity) {
+    const rawMap = districtCountsByCity[city] || new Map();
+    const selSet = state.selectedDistrictsByCity.get(city);
+    const merged = new Map(rawMap);
+    if (selSet) {
+      for (const d of selSet) {
+        if (!merged.has(d)) merged.set(d, 0);
+      }
+    }
 
-  function renderCityTabs() {
-    const switcher = document.getElementById("city-switcher");
-    if (!switcher) return;
+    const concrete = [];
+    const unspecified = [];
+    for (const [district, count] of merged.entries()) {
+      const selected = Boolean(selSet && selSet.has(district));
+      if (count <= 0 && !selected) continue;
+      if (/^全/.test(district)) unspecified.push({ district, count, selected });
+      else concrete.push({ district, count, selected });
+    }
 
-    const { counts, total } = getCityTotalCounts();
-    const listedCities = new Set();
-    const groupsToRender = REGION_GROUPS.map((g) => ({
-      id: g.id,
-      label: g.label,
-      cities: (g.cities || []).filter((c) => {
-        listedCities.add(c.city);
-        const cnt = counts[c.city] || 0;
-        return (
-          cnt > 0 ||
-          c.city === PAGE_CFG.defaultCity ||
-          c.city === initialUrlCity ||
-          c.city === state.city
-        );
-      }),
-    })).filter((g) => g.cities.length > 0);
-
-    // 若資料中出現未定義在六大生活圈的額外縣市，補充在最後
-    const extraCities = getKnownCities().filter((c) => {
-      if (listedCities.has(c)) return false;
-      const cnt = counts[c] || 0;
-      return cnt > 0 || c === PAGE_CFG.defaultCity || c === initialUrlCity || c === state.city;
+    concrete.sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.district.localeCompare(b.district, "zh-Hant");
     });
+    unspecified.sort((a, b) => b.count - a.count);
+
+    return { concrete, unspecified, entries: [...concrete, ...unspecified] };
+  }
+
+  function isCityExpandable(city, districtCountsByCity) {
+    const { concrete, entries } = getCityDistrictEntries(city, districtCountsByCity);
+    const selSize = state.selectedDistrictsByCity.get(city)?.size || 0;
+    return concrete.length > 0 || entries.length >= 2 || selSize > 0;
+  }
+
+  function getRegionCheckState(grp) {
+    const cities = (grp.cities || []).map((c) => c.city);
+    if (cities.length === 0) return "none";
+    let fullCount = 0;
+    let partialCount = 0;
+    for (const c of cities) {
+      if (state.selectedCities.has(c)) {
+        fullCount += 1;
+      } else if ((state.selectedDistrictsByCity.get(c)?.size || 0) > 0) {
+        partialCount += 1;
+      }
+    }
+    if (fullCount === cities.length) return "all";
+    if (fullCount > 0 || partialCount > 0) return "partial";
+    return "none";
+  }
+
+  function formatLocationPillLabel() {
+    const fullCount = state.selectedCities.size;
+    const hasPartial = hasAnyDistrictSelected();
+
+    if (fullCount === 0 && !hasPartial) {
+      return "📍 全部地區";
+    }
+
+    if (!hasPartial) {
+      for (const grp of REGION_GROUPS) {
+        const grpCities = (grp.cities || []).map((c) => c.city);
+        if (
+          grpCities.length > 0 &&
+          fullCount === grpCities.length &&
+          grpCities.every((c) => state.selectedCities.has(c))
+        ) {
+          return `📍 ${grp.label}`;
+        }
+      }
+    }
+
+    const touchedCities = new Set(state.selectedCities);
+    for (const [city, dSet] of state.selectedDistrictsByCity.entries()) {
+      if (dSet && dSet.size > 0) touchedCities.add(city);
+    }
+    const ordered = getOrderedCities(touchedCities);
+
+    const tokens = ordered.map((city) => {
+      const short = CITY_SHORT[city] || city;
+      if (state.selectedCities.has(city)) return short;
+      const dSet = state.selectedDistrictsByCity.get(city);
+      const count = dSet ? dSet.size : 0;
+      if (count === 1 && ordered.length === 1) {
+        const onlyDist = Array.from(dSet)[0];
+        return `${short} ${formatDistrictPillLabel(onlyDist)}`;
+      }
+      return `${short}(${count}區)`;
+    });
+
+    if (tokens.length <= 2) {
+      return `📍 ${tokens.join("、")}`;
+    }
+    return `📍 ${tokens[0]}、${tokens[1]} +${tokens.length - 2}`;
+  }
+
+  function renderFilterBarUI() {
+    const locBtn = document.getElementById("location-filter-btn");
+    const locLabel = document.getElementById("location-filter-label");
+    const shipBtn = document.getElementById("shipping-filter-btn");
+    const onlineBtn = document.getElementById("online-filter-btn");
+    const catBtn = document.getElementById("category-filter-btn");
+    const catLabel = document.getElementById("category-filter-label");
+    const moreBtn = document.getElementById("more-filter-btn");
+    const moreBadge = document.getElementById("more-filter-badge");
+    const resetBtn = document.getElementById("reset-filters-btn");
+
+    const hasLoc = hasLocationSelection();
+    if (locLabel) locLabel.textContent = formatLocationPillLabel();
+    if (locBtn) locBtn.classList.toggle("is-active", hasLoc);
+
+    if (shipBtn) {
+      shipBtn.textContent = hasLoc ? "📦 含可寄送" : "📦 可寄送";
+      shipBtn.classList.toggle("is-active", Boolean(state.includeShipping));
+      shipBtn.setAttribute("aria-pressed", String(Boolean(state.includeShipping)));
+    }
+
+    if (onlineBtn) {
+      const baseWord = PAGE_CFG.scope === "give" ? "線上轉贈" : "線上票券";
+      onlineBtn.textContent = hasLoc ? `🎟️ 含${baseWord}` : `🎟️ ${baseWord}`;
+      onlineBtn.classList.toggle("is-active", Boolean(state.includeOnline));
+      onlineBtn.setAttribute("aria-pressed", String(Boolean(state.includeOnline)));
+    }
+
+    if (catLabel) {
+      catLabel.textContent =
+        state.category === "全部"
+          ? "分類：全部"
+          : `${CATEGORY_EMOJI[state.category] ? `${CATEGORY_EMOJI[state.category]} ` : ""}${state.category}`;
+    }
+    if (catBtn) catBtn.classList.toggle("is-active", state.category !== "全部");
+
+    const moreCount =
+      (state.source !== "all" ? 1 : 0) +
+      (!state.activeOnly ? 1 : 0) +
+      (!state.hideReseller ? 1 : 0);
+    if (moreBadge) {
+      moreBadge.textContent = String(moreCount);
+      moreBadge.classList.toggle("hidden", moreCount === 0);
+    }
+    if (moreBtn) moreBtn.classList.toggle("is-active", moreCount > 0);
+
+    if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters());
+    syncFilterBarScrollFade();
+  }
+
+  function syncFilterBarScrollFade() {
+    const wrap = document.getElementById("filter-bar-scroll-wrap");
+    const scroller = document.getElementById("filter-bar-scroll");
+    if (!wrap || !scroller) return;
+    const hasMoreRight = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 4;
+    wrap.classList.toggle("has-scroll-right", hasMoreRight);
+  }
+
+  function renderLocationPanel() {
+    const body = document.getElementById("loc-panel-body");
+    if (!body) return;
+
+    const { cityCounts, regionCounts, districtCountsByCity } = computeLocationCounts();
+    const listedCities = new Set();
+    const groupsToRender = REGION_GROUPS.map((g) => {
+      for (const c of g.cities || []) listedCities.add(c.city);
+      return g;
+    });
+
+    const extraCities = getKnownCities().filter((c) => !listedCities.has(c) && (cityCounts[c] || 0) > 0);
     if (extraCities.length > 0) {
       groupsToRender.push({
         id: "other",
@@ -491,50 +816,144 @@
       });
     }
 
-    const allActive = state.city === "all";
-    const allBtnHtml = `
-      <button type="button" class="seg-btn city-all-btn ${allActive ? "active" : ""}" data-city="all" aria-label="全部地區" title="全部縣市地區">
-        <span>全部地區</span>
-        <span class="pill-count num">${total}</span>
-      </button>
-    `;
+    if (
+      state.expandedDistrictCity &&
+      !isCityExpandable(state.expandedDistrictCity, districtCountsByCity)
+    ) {
+      state.expandedDistrictCity = null;
+    }
 
-    const groupsHtml = groupsToRender
+    body.innerHTML = groupsToRender
       .map((grp) => {
-        const btns = grp.cities
+        const rCount = regionCounts[grp.id] || 0;
+        const citiesHtml = (grp.cities || [])
           .map((c) => {
-            const cnt = counts[c.city] || 0;
-            const active = state.city === c.city;
-            const distBadge =
-              active && state.districts.size > 0
-                ? `<span class="city-selected-dot num">${state.districts.size}</span>`
-                : `<span class="pill-count num">${cnt}</span>`;
+            const cnt = cityCounts[c.city] || 0;
+            const isFull = state.selectedCities.has(c.city);
+            const partialCount = state.selectedDistrictsByCity.get(c.city)?.size || 0;
+            const isPartial = !isFull && partialCount > 0;
+            const isZero = cnt === 0 && !isFull && !isPartial;
+            const expandable = isCityExpandable(c.city, districtCountsByCity);
+            const isExpanded = state.expandedDistrictCity === c.city;
+
+            const stateCls = isFull ? "is-selected" : isPartial ? "is-partial" : "";
+            const zeroCls = isZero ? "is-zero" : "";
+            const mainLabel = isPartial
+              ? `${escapeHtml(c.short)} <span class="city-partial-tag num">(${partialCount}區)</span>`
+              : `${escapeHtml(c.short)} <span class="city-chip-count num">${cnt}</span>`;
+            const checkMark = isFull
+              ? '<span class="city-check-mark" aria-hidden="true">✓</span>'
+              : "";
+
+            if (!expandable) {
+              return `
+                <button
+                  type="button"
+                  class="city-chip-solo ${stateCls} ${zeroCls}"
+                  data-city-toggle="${escapeHtml(c.city)}"
+                  aria-pressed="${isFull ? "true" : "false"}"
+                >${checkMark}${mainLabel}</button>
+              `;
+            }
+
             return `
-              <button type="button" class="seg-btn city-btn ${active ? "active" : ""}" data-city="${escapeHtml(
+              <div class="city-split-chip ${stateCls} ${zeroCls} ${isExpanded ? "is-expanded" : ""}" data-city="${escapeHtml(
               c.city
-            )}" aria-label="${escapeHtml(c.city)}" title="${escapeHtml(c.city)}（${cnt} 件）">
-                <span>${escapeHtml(c.short)}</span>
-                ${distBadge}
-              </button>
+            )}">
+                <button
+                  type="button"
+                  class="city-chip-main"
+                  data-city-toggle="${escapeHtml(c.city)}"
+                  aria-pressed="${isFull ? "true" : "false"}"
+                >${checkMark}${mainLabel}</button>
+                <button
+                  type="button"
+                  class="city-chip-expand"
+                  data-city-expand="${escapeHtml(c.city)}"
+                  aria-expanded="${isExpanded ? "true" : "false"}"
+                  aria-label="${isExpanded ? "收合" : "展開"}${escapeHtml(c.short)}行政區"
+                >${isExpanded ? "−" : "+"}</button>
+              </div>
             `;
           })
           .join("");
+
+        let drawerHtml = "";
+        if (
+          state.expandedDistrictCity &&
+          (grp.cities || []).some((c) => c.city === state.expandedDistrictCity)
+        ) {
+          const expCity = state.expandedDistrictCity;
+          const expShort = CITY_SHORT[expCity] || expCity;
+          const { entries } = getCityDistrictEntries(expCity, districtCountsByCity);
+          const selSet = state.selectedDistrictsByCity.get(expCity);
+          const isCityFull = state.selectedCities.has(expCity);
+          const chipsHtml = entries
+            .map(({ district, count, selected }) => {
+              const label = formatDistrictPillLabel(district);
+              return `
+                <button
+                  type="button"
+                  class="loc-district-chip ${selected ? "is-selected" : ""}"
+                  data-district-city="${escapeHtml(expCity)}"
+                  data-district-name="${escapeHtml(district)}"
+                  aria-pressed="${selected ? "true" : "false"}"
+                >${selected ? "✓ " : ""}${escapeHtml(label)} <span class="num">${count}</span></button>
+              `;
+            })
+            .join("");
+
+          const actionBtnHtml =
+            selSet && selSet.size > 0
+              ? `<button type="button" class="loc-drawer-action" data-drawer-clear="${escapeHtml(expCity)}">清除已選</button>`
+              : !isCityFull
+              ? `<button type="button" class="loc-drawer-action" data-drawer-select-all="${escapeHtml(expCity)}">全選${escapeHtml(expShort)}</button>`
+              : `<span class="loc-drawer-hint">點選行政區改為僅看該區</span>`;
+
+          drawerHtml = `
+            <div class="loc-district-drawer">
+              <div class="loc-district-drawer-head">
+                <span>${escapeHtml(expShort)} 行政區（${entries.length}）</span>
+                ${actionBtnHtml}
+              </div>
+              <div class="loc-district-chips">${chipsHtml}</div>
+            </div>
+          `;
+        }
+
         return `
-          <div class="region-group" data-region="${escapeHtml(grp.id)}">
-            <div class="region-group-label">${escapeHtml(grp.label)}</div>
-            <div class="region-city-grid">${btns}</div>
+          <div class="loc-region-block" data-region-id="${escapeHtml(grp.id)}">
+            <div class="loc-region-row">
+              <label class="loc-region-label">
+                <input type="checkbox" class="loc-region-checkbox" data-region-id="${escapeHtml(grp.id)}" />
+                <span class="loc-region-name">${escapeHtml(grp.label)}</span>
+                <span class="loc-region-count num">(${rCount})</span>
+              </label>
+              <div class="loc-city-chips">${citiesHtml}</div>
+            </div>
+            ${drawerHtml}
           </div>
         `;
       })
       .join("");
 
-    switcher.innerHTML = `${allBtnHtml}${groupsHtml}`;
-    switcher.querySelectorAll("[data-city]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextCity = btn.dataset.city || "all";
-        applyCitySelection(nextCity, true);
-      });
+    // 套用母 Checkbox 三態（checked / indeterminate / unchecked）
+    body.querySelectorAll(".loc-region-checkbox").forEach((chk) => {
+      const grp = groupsToRender.find((g) => g.id === chk.dataset.regionId);
+      if (!grp) return;
+      const st = getRegionCheckState(grp);
+      chk.checked = st === "all";
+      chk.indeterminate = st === "partial";
     });
+
+    const footShip = document.getElementById("loc-foot-shipping");
+    if (footShip) footShip.checked = Boolean(state.includeShipping);
+    const footOnline = document.getElementById("loc-foot-online");
+    if (footOnline) footOnline.checked = Boolean(state.includeOnline);
+
+    if (state.openPanel === "location" && !isMobileSheetMode()) {
+      positionDesktopPopover("location");
+    }
   }
 
   function renderIntentCounts() {
@@ -546,176 +965,33 @@
     });
   }
 
-  function renderDistrictPills() {
-    const el = document.getElementById("district-pills");
-    const toggleBtn = document.getElementById("toggle-districts-btn");
-    const toggleLabel = document.getElementById("toggle-districts-label");
-    if (!el) return;
-
-    if (state.city === "all" && state.districts.size === 0) {
-      if (toggleBtn) toggleBtn.classList.add("hidden");
-      el.classList.add("hidden");
-      el.innerHTML = "";
-      return;
-    }
-
-    const districtCounts = new Map();
-    for (const it of ITEMS) {
-      if (!matchesBaseFilters(it, { districts: new Set() })) continue;
-      const dList = Array.isArray(it.districts) ? it.districts : [];
-      const seenInItem = new Set();
-      for (const rawD of dList) {
-        const d = String(rawD || "").trim();
-        if (!d || seenInItem.has(d)) continue;
-        seenInItem.add(d);
-        districtCounts.set(d, (districtCounts.get(d) || 0) + 1);
-      }
-    }
-
-    // 保留使用者已勾選但目前受其他條件影響變 0 的項目以便取消，其餘 0 件強制隱藏
-    for (const sel of state.districts) {
-      if (!districtCounts.has(sel)) districtCounts.set(sel, 0);
-    }
-
-    const concrete = [];
-    const unspecified = [];
-    for (const [district, count] of districtCounts.entries()) {
-      if (count <= 0 && !state.districts.has(district)) continue;
-      if (/^全/.test(district)) unspecified.push({ district, count });
-      else concrete.push({ district, count });
-    }
-
-    concrete.sort((a, b) => {
-      if (b.count !== a.count) return b.count - a.count;
-      return a.district.localeCompare(b.district, "zh-Hant");
-    });
-    unspecified.sort((a, b) => b.count - a.count);
-
-    const entries = [...concrete, ...unspecified];
-    const hideSubToggle = entries.length < 2 && state.districts.size === 0;
-    if (toggleBtn) toggleBtn.classList.toggle("hidden", hideSubToggle);
-    if (hideSubToggle) {
-      el.classList.add("hidden");
-      el.innerHTML = "";
-      return;
-    }
-
-    const expanded = state.districtsExpanded;
-    el.classList.toggle("hidden", !expanded);
-    if (toggleBtn) {
-      toggleBtn.setAttribute("aria-expanded", String(expanded));
-      toggleBtn.classList.toggle("has-selection", !expanded && state.districts.size > 0);
-      const arrow = toggleBtn.querySelector(".sidebar-subtoggle-arrow");
-      if (arrow) arrow.textContent = expanded ? "▴" : "▾";
-    }
-    if (toggleLabel) {
-      const selCount = state.districts.size;
-      if (expanded) {
-        toggleLabel.textContent = selCount > 0 ? `收合行政區（已選 ${selCount} 區）` : "收合行政區";
-      } else {
-        toggleLabel.textContent =
-          selCount > 0
-            ? `展開行政區細選（已選 ${selCount} 區）`
-            : `展開行政區細選（${entries.length} 區）`;
-      }
-    }
-
-    const html = entries.map(({ district, count }) => {
-      const active = state.districts.has(district);
-      const label = formatDistrictPillLabel(district);
-      const isEmpty = count === 0 && !active;
-      return `
-        <button type="button" class="pill-btn ${active ? "active" : ""} ${isEmpty ? "is-empty" : ""}" data-district="${escapeHtml(
-        district
-      )}" ${isEmpty ? 'disabled aria-disabled="true"' : ""}>
-          <span>${escapeHtml(label)}</span>
-          <span class="pill-count num">${count}</span>
-        </button>
-      `;
-    });
-
-    if (state.districts.size > 0) {
-      html.push(`<button type="button" class="pill-btn pill-clear" id="clear-districts-btn">清除已選區域（${state.districts.size}）✕</button>`);
-    }
-
-    el.innerHTML = html.join("");
-
-    el.querySelectorAll("[data-district]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (btn.disabled) return;
-        const d = btn.dataset.district;
-        if (state.districts.has(d)) state.districts.delete(d);
-        else state.districts.add(d);
-        resetToFirstPage();
-        renderAll();
-      });
-    });
-
-    const clearBtn = document.getElementById("clear-districts-btn");
-    if (clearBtn) {
-      clearBtn.addEventListener("click", () => {
-        state.districts.clear();
-        resetToFirstPage();
-        renderAll();
-      });
-    }
-  }
-
   function renderCategoryPills() {
-    const allWrap = document.getElementById("category-all-wrap");
     const el = document.getElementById("category-pills");
-    const toggleBtn = document.getElementById("toggle-categories-btn");
-    const toggleLabel = document.getElementById("toggle-categories-label");
     if (!el) return;
 
     const buildCatBtn = (cat) => {
       const active = state.category === cat;
       const count = ITEMS.filter((it) => matchesBaseFilters(it, { category: cat })).length;
-      const emoji = cat === "全部" ? "" : `${CATEGORY_EMOJI[cat] || "📦"} `;
+      const emoji = cat === "全部" ? "📦" : CATEGORY_EMOJI[cat] || "📦";
       return `
-        <button type="button" class="pill-btn ${active ? "active" : ""}" data-category="${escapeHtml(cat)}">
-          <span>${emoji}${escapeHtml(cat)}</span>
-          <span class="pill-count num">${count}</span>
+        <button type="button" class="cat-panel-btn ${active ? "is-active" : ""}" data-category="${escapeHtml(
+        cat
+      )}" role="tab" aria-selected="${active ? "true" : "false"}">
+          <span class="cat-panel-name">${emoji} ${escapeHtml(cat)}</span>
+          <span class="cat-panel-count num">${count}</span>
         </button>
       `;
     };
 
-    const expanded = state.categoriesExpanded;
-    el.classList.toggle("hidden", !expanded);
-    if (toggleBtn) {
-      toggleBtn.setAttribute("aria-expanded", String(expanded));
-      toggleBtn.classList.toggle("has-selection", !expanded && state.category !== "全部");
-      const arrow = toggleBtn.querySelector(".sidebar-subtoggle-arrow");
-      if (arrow) arrow.textContent = expanded ? "▴" : "▾";
-    }
-    if (toggleLabel) {
-      if (expanded) {
-        toggleLabel.textContent = "收合分類";
-      } else {
-        toggleLabel.textContent =
-          state.category !== "全部" ? `展開細項分類（目前：${state.category}）` : "展開細項分類";
-      }
-    }
-
-    if (allWrap) {
-      allWrap.innerHTML = CATEGORIES.includes("全部") ? buildCatBtn("全部") : "";
-      el.innerHTML = CATEGORIES.filter((cat) => cat !== "全部").map(buildCatBtn).join("");
-    } else {
-      el.innerHTML = CATEGORIES.map(buildCatBtn).join("");
-    }
-
-    const bindContainer = (container) => {
-      if (!container) return;
-      container.querySelectorAll("[data-category]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.category = btn.dataset.category;
-          resetToFirstPage();
-          renderAll();
-        });
+    el.innerHTML = CATEGORIES.map(buildCatBtn).join("");
+    el.querySelectorAll("[data-category]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.category = btn.dataset.category;
+        resetToFirstPage();
+        renderAll();
+        if (!isMobileSheetMode()) closeFilterPanels();
       });
-    };
-    bindContainer(allWrap);
-    bindContainer(el);
+    });
   }
 
   // ---------- 渲染物件卡片／列表 ----------
@@ -1087,14 +1363,13 @@
     const container = document.getElementById("items-container");
     const countEl = document.getElementById("result-count");
     const resetBtn = document.getElementById("reset-filters-btn");
-    const mobileResetBtn = document.getElementById("mobile-filter-reset");
 
     container.className = `items-container view-${state.view}`;
     const allItems = getFilteredItems();
     const totalPages = Math.max(1, Math.ceil(allItems.length / state.perPage));
     if (state.page > totalPages) {
       state.page = 1;
-      syncPaginationUrl();
+      syncFilterUrl();
     }
 
     const startIdx = (state.page - 1) * state.perPage;
@@ -1110,18 +1385,17 @@
 
     const hasFilters = hasCustomFilters();
     if (resetBtn) resetBtn.classList.toggle("hidden", !hasFilters);
-    if (mobileResetBtn) mobileResetBtn.disabled = !hasFilters;
 
-    const mobileApplyBtn = document.getElementById("mobile-filter-apply");
-    if (mobileApplyBtn) {
-      mobileApplyBtn.textContent = `查看 ${allItems.length} 件結果`;
+    const locMatchCountEl = document.getElementById("loc-panel-match-count");
+    if (locMatchCountEl) {
+      locMatchCountEl.textContent = String(allItems.length);
     }
 
     if (items.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
           <strong>找不到符合條件的二手或贈送物件</strong>
-          <p>試著取消部分行政區、切換「全部來源」，或取消勾選「隱藏已售出／已贈出」。</p>
+          <p>試著調整「地區」範圍、開啟「可寄送／線上」，或取消勾選「隱藏已售出／已贈出」。</p>
         </div>
       `;
       renderPagination(0, 1);
@@ -1216,6 +1490,7 @@
   const modalBody = document.getElementById("modal-body");
 
   function showModal() {
+    closeFilterPanels(false);
     modalEl.classList.remove("hidden");
     document.body.classList.add("modal-open");
     document.getElementById("modal-close").focus();
@@ -2148,12 +2423,9 @@
     modalEyebrow.textContent = "生活圈即時追蹤（原型預覽）";
     modalTitle.textContent = "訂閱目前篩選條件的新物件通知";
 
-    const distText =
-      state.districts.size > 0
-        ? [...state.districts].map(formatDistrictPillLabel).join("、")
-        : state.city !== "all"
-        ? state.city
-        : `全台 ${BOARDS.length || 35} 板`;
+    const distText = hasLocationSelection()
+      ? formatLocationPillLabel().replace(/^📍\s*/, "")
+      : `全台 ${BOARDS.length || 35} 板`;
     const intentText =
       state.intent === "all"
         ? "全部類型（贈送＋出售＋交換）"
@@ -2194,147 +2466,123 @@
     showModal();
   }
 
-  // ---------- 主題與初始化 ----------
-
   function syncThemeIcons() {
     const theme = document.documentElement.getAttribute("data-theme") || "light";
-    document.getElementById("theme-icon-moon").classList.toggle("hidden", theme === "dark");
-    document.getElementById("theme-icon-sun").classList.toggle("hidden", theme !== "dark");
+    document.getElementById("theme-icon-moon")?.classList.toggle("hidden", theme === "dark");
+    document.getElementById("theme-icon-sun")?.classList.toggle("hidden", theme !== "dark");
   }
 
-  function ensureMobileFilterDrawerUI() {
-    const body = document.getElementById("filter-collapsible-body");
-    if (!body) return;
+  // ---------- Popover / Bottom Sheet 面板控制 ----------
 
-    if (!document.getElementById("mobile-filter-backdrop")) {
-      const backdrop = document.createElement("div");
-      backdrop.id = "mobile-filter-backdrop";
-      backdrop.className = "mobile-filter-backdrop hidden";
-      backdrop.setAttribute("aria-hidden", "true");
-      backdrop.addEventListener("click", () => {
-        state.filtersCollapsed = true;
-        renderFilterCollapseUI();
-      });
-      document.body.appendChild(backdrop);
+  const PANEL_MAP = {
+    location: { panelId: "location-panel", triggerId: "location-filter-btn" },
+    category: { panelId: "category-panel", triggerId: "category-filter-btn" },
+    more: { panelId: "more-panel", triggerId: "more-filter-btn" },
+  };
+
+  function isMobileSheetMode() {
+    return window.innerWidth < 768;
+  }
+
+  function syncTopbarOffsetVar() {
+    const topbar = document.querySelector(".sr-topbar");
+    const h = topbar ? topbar.offsetHeight : 56;
+    document.documentElement.style.setProperty("--sr-topbar-actual-h", `${h}px`);
+  }
+
+  function positionDesktopPopover(name) {
+    const meta = PANEL_MAP[name];
+    if (!meta) return;
+    const panel = document.getElementById(meta.panelId);
+    const trigger = document.getElementById(meta.triggerId);
+    if (!panel || !trigger || panel.classList.contains("hidden")) return;
+
+    if (isMobileSheetMode()) {
+      panel.style.top = "";
+      panel.style.left = "";
+      return;
     }
 
-    if (!body.querySelector(".mobile-drawer-head")) {
-      const scrollWrap = document.createElement("div");
-      scrollWrap.className = "mobile-drawer-scroll";
-      while (body.firstChild) {
-        scrollWrap.appendChild(body.firstChild);
+    const rect = trigger.getBoundingClientRect();
+    const panelW = panel.offsetWidth || (name === "location" ? 560 : 320);
+    const panelH = panel.offsetHeight || 420;
+    const margin = 12;
+    const maxLeft = Math.max(margin, window.innerWidth - panelW - margin);
+    const left = Math.min(Math.max(margin, rect.left), maxLeft);
+    const desiredTop = rect.bottom + 8;
+    const maxTop = Math.max(margin, window.innerHeight - panelH - margin);
+    const top = Math.min(desiredTop, maxTop);
+
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+  }
+
+  function setMobileDrawerLock(locked) {
+    document.body.classList.toggle("mobile-drawer-open", Boolean(locked));
+    document.documentElement.classList.toggle("mobile-drawer-open", Boolean(locked));
+  }
+
+  function closeFilterPanels(restoreFocus = false) {
+    const prev = state.openPanel;
+    state.openPanel = null;
+    const backdrop = document.getElementById("filter-sheet-backdrop");
+    if (backdrop) backdrop.classList.add("hidden");
+    setMobileDrawerLock(false);
+
+    Object.values(PANEL_MAP).forEach(({ panelId, triggerId }) => {
+      const panel = document.getElementById(panelId);
+      const trigger = document.getElementById(triggerId);
+      if (panel) {
+        panel.classList.add("hidden");
+        panel.setAttribute("aria-modal", "false");
+        panel.style.top = "";
+        panel.style.left = "";
       }
+      if (trigger) {
+        trigger.setAttribute("aria-expanded", "false");
+      }
+    });
 
-      const head = document.createElement("div");
-      head.className = "mobile-drawer-head";
-      head.innerHTML =
-        `<div class="mobile-drawer-grabber" aria-hidden="true"></div>` +
-        `<div class="mobile-drawer-head-row">` +
-        `<strong>條件篩選</strong>` +
-        `<button type="button" class="mobile-drawer-close" id="mobile-filter-close" aria-label="關閉篩選">✕</button>` +
-        `</div>`;
-
-      const foot = document.createElement("div");
-      foot.className = "mobile-drawer-foot";
-      foot.innerHTML =
-        `<button type="button" class="mobile-drawer-reset" id="mobile-filter-reset">清除篩選</button>` +
-        `<button type="button" class="mobile-drawer-apply" id="mobile-filter-apply">查看結果</button>`;
-
-      body.appendChild(head);
-      body.appendChild(scrollWrap);
-      body.appendChild(foot);
-
-      const closeDrawer = () => {
-        state.filtersCollapsed = true;
-        renderFilterCollapseUI();
-      };
-      document.getElementById("mobile-filter-close")?.addEventListener("click", closeDrawer);
-      document.getElementById("mobile-filter-apply")?.addEventListener("click", closeDrawer);
-      document.getElementById("mobile-filter-reset")?.addEventListener("click", () => {
-        resetAllFilters();
-      });
+    if (restoreFocus && prev && PANEL_MAP[prev]) {
+      document.getElementById(PANEL_MAP[prev].triggerId)?.focus();
     }
   }
 
-  function renderDesktopSidebarUI() {
-    const workspace = document.querySelector(".market-workspace");
-    const btn = document.getElementById("desktop-sidebar-toggle");
-    const isDesktop = window.innerWidth > 960;
-    const collapsed = isDesktop && state.desktopSidebarCollapsed;
-
-    if (workspace) workspace.classList.toggle("is-sidebar-collapsed", collapsed);
-    if (btn) {
-      const label = collapsed ? "顯示篩選欄" : "隱藏篩選欄";
-      btn.setAttribute("aria-expanded", String(!collapsed));
-      btn.setAttribute("title", label);
-      btn.setAttribute("aria-label", label);
-      btn.classList.toggle("is-collapsed", collapsed);
+  function openFilterPanel(name) {
+    const meta = PANEL_MAP[name];
+    if (!meta) return;
+    if (state.openPanel === name) {
+      closeFilterPanels();
+      return;
     }
-  }
 
-  function renderFilterCollapseUI() {
-    const panel = document.getElementById("filter-panel");
-    const body = document.getElementById("filter-collapsible-body");
-    const btn = document.getElementById("toggle-filters-btn");
-    const label = document.getElementById("toggle-filters-label");
-    const arrow = document.getElementById("toggle-filters-arrow");
-    const badge = document.getElementById("toggle-filters-badge");
-    const summaryEl = document.getElementById("collapsed-filter-summary");
-    const backdropEl = document.getElementById("mobile-filter-backdrop");
+    closeFilterPanels(false);
+    state.openPanel = name;
+    const panel = document.getElementById(meta.panelId);
+    const trigger = document.getElementById(meta.triggerId);
+    const backdrop = document.getElementById("filter-sheet-backdrop");
+    if (!panel || !trigger) return;
 
-    const isDesktop = window.innerWidth > 960;
-    const effectiveCollapsed = isDesktop ? false : state.filtersCollapsed;
-    const drawerOpen = !isDesktop && !effectiveCollapsed;
+    const mobile = isMobileSheetMode();
+    panel.classList.remove("hidden");
+    panel.setAttribute("aria-modal", mobile ? "true" : "false");
+    trigger.setAttribute("aria-expanded", "true");
 
-    if (panel) panel.classList.toggle("is-collapsed", effectiveCollapsed);
-    if (body) body.classList.toggle("collapsed", effectiveCollapsed);
-    if (btn) btn.setAttribute("aria-expanded", String(!effectiveCollapsed));
-    if (label) label.textContent = effectiveCollapsed ? "展開篩選條件" : "收合篩選";
-    if (arrow) arrow.textContent = effectiveCollapsed ? "▼" : "▲";
-    document.body.classList.toggle("mobile-drawer-open", drawerOpen);
-    if (backdropEl) backdropEl.classList.toggle("hidden", !drawerOpen);
-
-    const activeChips = [];
-    if (state.shippingOnly) activeChips.push("全台可寄送／線上");
-    if (state.source === "article") activeChips.push("僅獨立文章");
-    if (state.source === "pinned_push") activeChips.push("僅置底集中串");
-    if (state.districts.size > 0) {
-      const distNames = [...state.districts]
-        .map((d) => formatDistrictPillLabel(d).replace("區", ""))
-        .join("、");
-      activeChips.push(`區域：${distNames}`);
-    } else if (state.city !== "all") {
-      activeChips.push(`縣市：${state.city}`);
-    }
-    if (state.category !== "全部") activeChips.push(`分類：${state.category}`);
-
-    const activeCount =
-      (state.shippingOnly ? 1 : 0) +
-      (state.source !== "all" ? 1 : 0) +
-      (state.districts.size > 0 ? state.districts.size : state.city !== "all" ? 1 : 0) +
-      (state.category !== "全部" ? 1 : 0);
-
-    badge.textContent = activeCount;
-    badge.classList.toggle("hidden", activeCount === 0);
-
-    if (state.filtersCollapsed && activeChips.length > 0) {
-      summaryEl.innerHTML =
-        `<span>已套用條件：</span>` +
-        activeChips.map((c) => `<span class="summary-chip">${escapeHtml(c)}</span>`).join("");
-      summaryEl.classList.remove("hidden");
+    if (mobile) {
+      if (backdrop) backdrop.classList.remove("hidden");
+      setMobileDrawerLock(true);
     } else {
-      summaryEl.classList.add("hidden");
-      summaryEl.innerHTML = "";
+      if (backdrop) backdrop.classList.add("hidden");
+      setMobileDrawerLock(false);
+      positionDesktopPopover(name);
     }
   }
 
   function renderAll() {
-    renderCityTabs();
+    renderFilterBarUI();
+    renderLocationPanel();
     renderIntentCounts();
-    renderDistrictPills();
     renderCategoryPills();
-    syncShippingCardUI();
-    renderFilterCollapseUI();
     renderItems();
   }
 
@@ -2364,24 +2612,28 @@
     state.search = "";
     state.intent = PAGE_CFG.defaultIntent || "all";
     state.source = "all";
-    state.city = PAGE_CFG.defaultCity || "all";
-    state.districts.clear();
-    state.districtsExpanded = false;
+    state.selectedCities.clear();
+    state.selectedDistrictsByCity.clear();
+    state.expandedDistrictCity = null;
+    if (PAGE_CFG.defaultCity && getKnownCities().includes(PAGE_CFG.defaultCity)) {
+      state.selectedCities.add(PAGE_CFG.defaultCity);
+    }
     state.category = PAGE_CFG.defaultCategory || "全部";
     state.activeOnly = true;
-    state.shippingOnly = false;
+    state.includeShipping = false;
+    state.includeOnline = false;
     state.hideReseller = true;
-    savePreferredCity("all");
+    state.sort = "newest";
+    saveLocationPreference();
     resetToFirstPage();
 
     if (searchInput) searchInput.value = "";
     const activeChk = document.getElementById("filter-active-only");
     if (activeChk) activeChk.checked = true;
-    const shipChk = document.getElementById("filter-shipping");
-    if (shipChk) shipChk.checked = false;
     const resellerChk = document.getElementById("filter-hide-reseller");
     if (resellerChk) resellerChk.checked = true;
-    syncShippingCardUI();
+    const sortSel = document.getElementById("sort-select");
+    if (sortSel) sortSel.value = "newest";
 
     document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.intent === state.intent);
@@ -2416,21 +2668,361 @@
     return false;
   }
 
-  function applySavedCityPreferenceIfEligible() {
-    if (PAGE_CFG.defaultCity || hasUrlLocationParam || state.city !== "all") return;
+  function applySavedLocationPreferenceIfEligible() {
+    if (isStaticSeoSubpage() || hasUrlLocationParam) return;
     try {
-      const savedCity = localStorage.getItem(LAST_CITY_STORAGE_KEY);
-      if (!savedCity) return;
-      const known = getKnownCities();
-      const { counts } = getCityTotalCounts();
-      if (known.includes(savedCity) && (counts[savedCity] || 0) > 0) {
-        state.city = savedCity;
+      const raw = localStorage.getItem(LOCATION_PREF_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          const validCities = new Set(getKnownCities());
+          if (Array.isArray(parsed.cities)) {
+            for (const c of parsed.cities) {
+              const norm = normalizeCityName(c);
+              if (norm && validCities.has(norm)) {
+                state.selectedCities.add(norm);
+              }
+            }
+          }
+          if (parsed.districts && typeof parsed.districts === "object") {
+            for (const [rawCity, distList] of Object.entries(parsed.districts)) {
+              const norm = normalizeCityName(rawCity);
+              if (!norm || !validCities.has(norm) || state.selectedCities.has(norm)) continue;
+              if (Array.isArray(distList) && distList.length > 0) {
+                const cleanSet = new Set(
+                  distList.map((d) => String(d || "").trim()).filter(Boolean)
+                );
+                if (cleanSet.size > 0) {
+                  state.selectedDistrictsByCity.set(norm, cleanSet);
+                }
+              }
+            }
+          }
+          if (typeof parsed.ship === "boolean") {
+            state.includeShipping = parsed.ship;
+          }
+          if (typeof parsed.online === "boolean") {
+            state.includeOnline = parsed.online;
+          }
+          return;
+        }
+      }
+
+      // 向下相容舊版單一縣市記憶
+      const legacyCity = localStorage.getItem(LEGACY_CITY_STORAGE_KEY);
+      const normLegacy = normalizeCityName(legacyCity);
+      if (normLegacy && getKnownCities().includes(normLegacy)) {
+        state.selectedCities.add(normLegacy);
       }
     } catch (_) {}
   }
 
+  function parseInitialUrlParams(searchInput) {
+    const params = new URLSearchParams(window.location.search);
+    const knownCities = getKnownCities();
+
+    const citiesParam = params.get("cities");
+    const legacyCityParam = params.get("city");
+    const districtParam = params.get("district");
+    const districtsParam = params.get("districts");
+    const shipParam = params.get("ship");
+    const onlineParam = params.get("online");
+
+    const hasAnyLocInUrl = Boolean(
+      citiesParam || legacyCityParam || districtParam || districtsParam || shipParam || onlineParam
+    );
+
+    if (hasAnyLocInUrl) {
+      hasUrlLocationParam = true;
+      // URL 帶地區條件時覆蓋專頁 defaultCity（僅在明確傳了城市或區參數時清除）
+      if (citiesParam || legacyCityParam || districtParam || districtsParam) {
+        state.selectedCities.clear();
+        state.selectedDistrictsByCity.clear();
+      }
+    }
+
+    const parsedFullCities = new Set();
+    if (citiesParam) {
+      for (const token of citiesParam.split(",")) {
+        const norm = normalizeCityName(token);
+        if (norm && knownCities.includes(norm)) {
+          parsedFullCities.add(norm);
+        }
+      }
+    } else if (legacyCityParam) {
+      const norm = normalizeCityName(legacyCityParam);
+      if (norm && knownCities.includes(norm)) {
+        parsedFullCities.add(norm);
+      }
+    }
+
+    // 單一縣市向下相容：?cities=台北&district=大安區,信義區 或 ?city=台北市&district=大安區
+    if (districtParam && districtParam.trim()) {
+      const distTokens = districtParam
+        .split(",")
+        .map((d) => d.trim())
+        .filter(Boolean);
+      if (distTokens.length > 0) {
+        const targetCity =
+          parsedFullCities.size === 1
+            ? Array.from(parsedFullCities)[0]
+            : PAGE_CFG.defaultCity && knownCities.includes(PAGE_CFG.defaultCity)
+            ? PAGE_CFG.defaultCity
+            : null;
+        if (targetCity) {
+          parsedFullCities.delete(targetCity);
+          state.selectedDistrictsByCity.set(targetCity, new Set(distTokens));
+        }
+      }
+    }
+
+    for (const c of parsedFullCities) {
+      state.selectedCities.add(c);
+    }
+
+    // 跨縣市格式：?districts=台北:士林區,新北:三重區
+    if (districtsParam && districtsParam.trim()) {
+      for (const token of districtsParam.split(",")) {
+        const idx = token.indexOf(":");
+        if (idx <= 0) continue;
+        const rawCity = token.slice(0, idx).trim();
+        const rawDist = token.slice(idx + 1).trim();
+        const norm = normalizeCityName(rawCity);
+        if (!norm || !knownCities.includes(norm) || !rawDist) continue;
+        state.selectedCities.delete(norm);
+        if (!state.selectedDistrictsByCity.has(norm)) {
+          state.selectedDistrictsByCity.set(norm, new Set());
+        }
+        state.selectedDistrictsByCity.get(norm).add(rawDist);
+      }
+    }
+
+    if (shipParam === "1" || shipParam === "true") {
+      state.includeShipping = true;
+    }
+    if (onlineParam === "1" || onlineParam === "true") {
+      state.includeOnline = true;
+    }
+
+    const paramCategory = params.get("category");
+    if (paramCategory && paramCategory.trim()) {
+      state.category = paramCategory.trim();
+    }
+
+    const paramSource = params.get("source");
+    if (paramSource && ["all", "article", "pinned_push"].includes(paramSource)) {
+      state.source = paramSource;
+      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.source === paramSource);
+      });
+    }
+
+    if (params.get("active") === "0") {
+      state.activeOnly = false;
+      const activeChk = document.getElementById("filter-active-only");
+      if (activeChk) activeChk.checked = false;
+    }
+
+    if (params.get("reseller") === "1") {
+      state.hideReseller = false;
+      const resellerChk = document.getElementById("filter-hide-reseller");
+      if (resellerChk) resellerChk.checked = false;
+    }
+
+    const paramSort = params.get("sort");
+    if (paramSort && ["newest", "price-asc", "price-desc"].includes(paramSort)) {
+      state.sort = paramSort;
+      const sortSel = document.getElementById("sort-select");
+      if (sortSel) sortSel.value = paramSort;
+    }
+
+    const paramQuery = params.get("q");
+    if (paramQuery && paramQuery.trim()) {
+      state.search = paramQuery.trim();
+      if (searchInput) searchInput.value = state.search;
+    }
+
+    const paramPage = Number.parseInt(params.get("page") || "", 10);
+    if (Number.isFinite(paramPage) && paramPage > 1) {
+      state.page = paramPage;
+    }
+
+    const paramPer = Number.parseInt(params.get("per") || "", 10);
+    if (VALID_PER_PAGES.includes(paramPer)) {
+      state.perPage = paramPer;
+    }
+    const perPageSelect = document.getElementById("per-page-select");
+    if (perPageSelect) {
+      perPageSelect.value = String(state.perPage);
+    }
+
+    const paramIntent = params.get("intent");
+    if (paramIntent) {
+      const matchingTab = document.querySelector(
+        `#intent-tabs .intent-tab[data-intent="${CSS.escape(paramIntent)}"]`
+      );
+      if (matchingTab) {
+        state.intent = paramIntent;
+        document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
+          b.classList.toggle("active", b === matchingTab);
+        });
+      }
+    }
+  }
+
+  function bindLocationPanelEvents() {
+    const body = document.getElementById("loc-panel-body");
+    if (!body) return;
+
+    body.addEventListener("change", (e) => {
+      const chk = e.target.closest(".loc-region-checkbox");
+      if (!chk) return;
+      const grp = REGION_BY_ID[chk.dataset.regionId];
+      if (!grp) return;
+      const cities = (grp.cities || []).map((c) => c.city);
+      const curState = getRegionCheckState(grp);
+
+      if (curState === "all") {
+        for (const c of cities) {
+          state.selectedCities.delete(c);
+          state.selectedDistrictsByCity.delete(c);
+        }
+      } else {
+        for (const c of cities) {
+          state.selectedCities.add(c);
+          state.selectedDistrictsByCity.delete(c);
+        }
+      }
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    body.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("[data-city-toggle]");
+      if (toggleBtn) {
+        const city = toggleBtn.dataset.cityToggle;
+        if (!city) return;
+        const isFull = state.selectedCities.has(city);
+        const hasPartial = (state.selectedDistrictsByCity.get(city)?.size || 0) > 0;
+
+        if (isFull) {
+          state.selectedCities.delete(city);
+        } else if (hasPartial) {
+          state.selectedDistrictsByCity.delete(city);
+          state.selectedCities.add(city);
+        } else {
+          state.selectedCities.add(city);
+        }
+        saveLocationPreference();
+        resetToFirstPage();
+        renderAll();
+        return;
+      }
+
+      const expandBtn = e.target.closest("[data-city-expand]");
+      if (expandBtn) {
+        const city = expandBtn.dataset.cityExpand;
+        if (!city) return;
+        state.expandedDistrictCity = state.expandedDistrictCity === city ? null : city;
+        renderLocationPanel();
+        return;
+      }
+
+      const distBtn = e.target.closest("[data-district-city][data-district-name]");
+      if (distBtn) {
+        const city = distBtn.dataset.districtCity;
+        const dist = distBtn.dataset.districtName;
+        if (!city || !dist) return;
+
+        if (state.selectedCities.has(city)) {
+          state.selectedCities.delete(city);
+          state.selectedDistrictsByCity.set(city, new Set([dist]));
+        } else {
+          if (!state.selectedDistrictsByCity.has(city)) {
+            state.selectedDistrictsByCity.set(city, new Set());
+          }
+          const dSet = state.selectedDistrictsByCity.get(city);
+          if (dSet.has(dist)) dSet.delete(dist);
+          else dSet.add(dist);
+          if (dSet.size === 0) state.selectedDistrictsByCity.delete(city);
+        }
+        saveLocationPreference();
+        resetToFirstPage();
+        renderAll();
+        return;
+      }
+
+      const selectAllBtn = e.target.closest("[data-drawer-select-all]");
+      if (selectAllBtn) {
+        const city = selectAllBtn.dataset.drawerSelectAll;
+        if (!city) return;
+        state.selectedDistrictsByCity.delete(city);
+        state.selectedCities.add(city);
+        saveLocationPreference();
+        resetToFirstPage();
+        renderAll();
+        return;
+      }
+
+      const clearDrawerBtn = e.target.closest("[data-drawer-clear]");
+      if (clearDrawerBtn) {
+        const city = clearDrawerBtn.dataset.drawerClear;
+        if (!city) return;
+        state.selectedDistrictsByCity.delete(city);
+        state.selectedCities.delete(city);
+        saveLocationPreference();
+        resetToFirstPage();
+        renderAll();
+      }
+    });
+
+    document.getElementById("loc-panel-all-btn")?.addEventListener("click", () => {
+      state.selectedCities.clear();
+      state.selectedDistrictsByCity.clear();
+      state.expandedDistrictCity = null;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    document.getElementById("loc-panel-clear-btn")?.addEventListener("click", () => {
+      state.selectedCities.clear();
+      state.selectedDistrictsByCity.clear();
+      state.expandedDistrictCity = null;
+      state.includeShipping = false;
+      state.includeOnline = false;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    document.getElementById("loc-panel-apply-btn")?.addEventListener("click", () => {
+      closeFilterPanels();
+    });
+
+    document.getElementById("loc-panel-close-btn")?.addEventListener("click", () => {
+      closeFilterPanels(true);
+    });
+
+    document.getElementById("loc-foot-shipping")?.addEventListener("change", (e) => {
+      state.includeShipping = e.target.checked;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    document.getElementById("loc-foot-online")?.addEventListener("change", (e) => {
+      state.includeOnline = e.target.checked;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+  }
+
   async function init() {
     syncThemeIcons();
+    syncTopbarOffsetVar();
     updateHeaderStats();
 
     const brandTopLink = document.getElementById("brand-top-link");
@@ -2472,57 +3064,19 @@
     // 套用靜態專頁預設篩選條件（如 /ptt/trade/taipei/、/ptt/trade/taichung/、/ptt/trade/appliances/）
     const knownCities = getKnownCities();
     if (PAGE_CFG.defaultCity && knownCities.includes(PAGE_CFG.defaultCity)) {
-      state.city = PAGE_CFG.defaultCity;
+      state.selectedCities.add(PAGE_CFG.defaultCity);
     }
-    if (PAGE_CFG.defaultCategory && CATEGORIES.includes(PAGE_CFG.defaultCategory)) {
+    if (PAGE_CFG.defaultCategory) {
       state.category = PAGE_CFG.defaultCategory;
     }
     if (PAGE_CFG.defaultIntent) {
-      const defaultTab = document.querySelector(
-        `#intent-tabs .intent-tab[data-intent="${CSS.escape(PAGE_CFG.defaultIntent)}"]`
-      );
-      if (defaultTab) {
-        state.intent = PAGE_CFG.defaultIntent;
-        document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
-          b.classList.toggle("active", b === defaultTab);
-        });
-      }
+      state.intent = PAGE_CFG.defaultIntent;
+      document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.intent === PAGE_CFG.defaultIntent);
+      });
     }
 
-    // 解析 URL 查詢參數（供 SEO 分類與縣市靜態連結直接帶入篩選；優先權高於預設縣市與 localStorage）
-    const params = new URLSearchParams(window.location.search);
-    const paramCity = params.get("city");
-    if (paramCity && knownCities.includes(paramCity)) {
-      state.city = paramCity;
-      initialUrlCity = paramCity;
-      hasUrlLocationParam = true;
-    }
-    const paramDistrict = params.get("district");
-    if (paramDistrict && paramDistrict.trim()) {
-      state.districts.add(paramDistrict.trim());
-      hasUrlLocationParam = true;
-    }
-    const paramCategory = params.get("category");
-    if (paramCategory && CATEGORIES.includes(paramCategory)) {
-      state.category = paramCategory;
-    }
-    const paramQuery = params.get("q");
-    if (paramQuery && paramQuery.trim()) {
-      state.search = paramQuery.trim();
-      if (searchInput) searchInput.value = state.search;
-    }
-    const paramPage = Number.parseInt(params.get("page") || "", 10);
-    if (Number.isFinite(paramPage) && paramPage > 1) {
-      state.page = paramPage;
-    }
-    const paramPer = Number.parseInt(params.get("per") || "", 10);
-    if (VALID_PER_PAGES.includes(paramPer)) {
-      state.perPage = paramPer;
-    }
-    const perPageSelect = document.getElementById("per-page-select");
-    if (perPageSelect) {
-      perPageSelect.value = String(state.perPage);
-    }
+    parseInitialUrlParams(searchInput);
 
     // 手機版預設列表模式，桌機預設卡片模式
     if (!userChoseView) {
@@ -2530,16 +3084,6 @@
       document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.view === state.view);
       });
-    }
-    const paramIntent = params.get("intent");
-    if (paramIntent) {
-      const matchingTab = document.querySelector(`#intent-tabs .intent-tab[data-intent="${CSS.escape(paramIntent)}"]`);
-      if (matchingTab) {
-        state.intent = paramIntent;
-        document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
-          b.classList.toggle("active", b === matchingTab);
-        });
-      }
     }
 
     document.addEventListener("keydown", (e) => {
@@ -2566,13 +3110,102 @@
         e.preventDefault();
         searchInput.focus();
       } else if (e.key === "Escape") {
-        if (window.innerWidth <= 960 && !state.filtersCollapsed) {
-          state.filtersCollapsed = true;
-          renderFilterCollapseUI();
+        if (state.openPanel) {
+          closeFilterPanels(true);
         }
         closeModal();
       }
     });
+
+    // 點擊外部關閉桌機 Popover（須相容 innerHTML 重繪後原始 e.target 脫離 DOM 的情況）
+    document.addEventListener("click", (e) => {
+      if (!state.openPanel || isMobileSheetMode()) return;
+      const meta = PANEL_MAP[state.openPanel];
+      if (!meta) return;
+      const panel = document.getElementById(meta.panelId);
+      const trigger = document.getElementById(meta.triggerId);
+      const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+      if (panel && (panel.contains(e.target) || path.includes(panel))) return;
+      if (trigger && (trigger.contains(e.target) || path.includes(trigger))) return;
+      if (e.target && e.target.nodeType === 1 && !e.target.isConnected) return;
+      closeFilterPanels(false);
+    });
+
+    const sheetBackdrop = document.getElementById("filter-sheet-backdrop");
+    if (sheetBackdrop) {
+      sheetBackdrop.addEventListener("click", () => {
+        closeFilterPanels(false);
+      });
+      sheetBackdrop.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+        },
+        { passive: false }
+      );
+      sheetBackdrop.addEventListener(
+        "touchmove",
+        (e) => {
+          e.preventDefault();
+        },
+        { passive: false }
+      );
+    }
+
+    document.getElementById("location-filter-btn")?.addEventListener("click", () => {
+      openFilterPanel("location");
+    });
+
+    document.getElementById("category-filter-btn")?.addEventListener("click", () => {
+      openFilterPanel("category");
+    });
+
+    document.getElementById("more-filter-btn")?.addEventListener("click", () => {
+      openFilterPanel("more");
+    });
+
+    document.getElementById("cat-panel-close-btn")?.addEventListener("click", () => {
+      closeFilterPanels(true);
+    });
+    document.getElementById("cat-panel-apply-btn")?.addEventListener("click", () => {
+      closeFilterPanels(false);
+    });
+    document.getElementById("more-panel-close-btn")?.addEventListener("click", () => {
+      closeFilterPanels(true);
+    });
+    document.getElementById("more-panel-apply-btn")?.addEventListener("click", () => {
+      closeFilterPanels(false);
+    });
+    document.getElementById("more-panel-reset-btn")?.addEventListener("click", () => {
+      state.source = "all";
+      state.activeOnly = true;
+      state.hideReseller = true;
+      const activeChk = document.getElementById("filter-active-only");
+      if (activeChk) activeChk.checked = true;
+      const resellerChk = document.getElementById("filter-hide-reseller");
+      if (resellerChk) resellerChk.checked = true;
+      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.source === "all");
+      });
+      resetToFirstPage();
+      renderAll();
+    });
+
+    document.getElementById("shipping-filter-btn")?.addEventListener("click", () => {
+      state.includeShipping = !state.includeShipping;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    document.getElementById("online-filter-btn")?.addEventListener("click", () => {
+      state.includeOnline = !state.includeOnline;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
+    bindLocationPanelEvents();
 
     document.querySelectorAll("#intent-tabs .intent-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2600,23 +3233,6 @@
       renderAll();
     });
 
-    document.getElementById("filter-shipping")?.addEventListener("change", (e) => {
-      state.shippingOnly = e.target.checked;
-      let autoClearedCity = false;
-      if (state.shippingOnly && (state.city !== "all" || state.districts.size > 0)) {
-        state.city = "all";
-        state.districts.clear();
-        state.districtsExpanded = false;
-        autoClearedCity = true;
-      }
-      syncShippingCardUI();
-      resetToFirstPage();
-      renderAll();
-      if (autoClearedCity) {
-        showToast("已切換為全台範圍，顯示可寄送／線上物件");
-      }
-    });
-
     document.getElementById("filter-hide-reseller")?.addEventListener("change", (e) => {
       state.hideReseller = e.target.checked;
       resetToFirstPage();
@@ -2629,6 +3245,7 @@
       renderItems();
     });
 
+    const perPageSelect = document.getElementById("per-page-select");
     if (perPageSelect) {
       perPageSelect.addEventListener("change", (e) => {
         const nextPer = Number.parseInt(e.target.value, 10);
@@ -2686,61 +3303,35 @@
       });
     }
 
-    ensureMobileFilterDrawerUI();
+    document.getElementById("filter-bar-scroll")?.addEventListener(
+      "scroll",
+      syncFilterBarScrollFade,
+      { passive: true }
+    );
 
-    // 載入篩選面板收合狀態（行動裝置 <=960px 預設永遠收合，避免蓋住首屏）
-    if (window.innerWidth <= 960) {
-      state.filtersCollapsed = true;
-    } else {
-      try {
-        const savedCollapse = localStorage.getItem("taipei_market_filter_collapsed");
-        state.filtersCollapsed = savedCollapse === "1";
-      } catch (_) {
-        state.filtersCollapsed = false;
+    if (typeof ResizeObserver === "function") {
+      const topbarEl = document.querySelector(".sr-topbar");
+      if (topbarEl) {
+        new ResizeObserver(syncTopbarOffsetVar).observe(topbarEl);
       }
     }
-
-    const toggleFiltersBtn = document.getElementById("toggle-filters-btn");
-    if (toggleFiltersBtn) {
-      toggleFiltersBtn.addEventListener("click", () => {
-        state.filtersCollapsed = !state.filtersCollapsed;
-        if (window.innerWidth > 960) {
-          try {
-            localStorage.setItem("taipei_market_filter_collapsed", state.filtersCollapsed ? "1" : "0");
-          } catch (_) {}
-        }
-        renderFilterCollapseUI();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        syncTopbarOffsetVar();
+        syncFilterBarScrollFade();
       });
     }
 
-    try {
-      state.desktopSidebarCollapsed = localStorage.getItem("twdr_market_sidebar_collapsed") === "1";
-    } catch (_) {
-      state.desktopSidebarCollapsed = false;
-    }
-    renderDesktopSidebarUI();
-
-    document.getElementById("desktop-sidebar-toggle")?.addEventListener("click", () => {
-      state.desktopSidebarCollapsed = !state.desktopSidebarCollapsed;
-      try {
-        localStorage.setItem("twdr_market_sidebar_collapsed", state.desktopSidebarCollapsed ? "1" : "0");
-      } catch (_) {}
-      renderDesktopSidebarUI();
-    });
-
-    document.getElementById("toggle-districts-btn")?.addEventListener("click", () => {
-      state.districtsExpanded = !state.districtsExpanded;
-      renderDistrictPills();
-    });
-
-    document.getElementById("toggle-categories-btn")?.addEventListener("click", () => {
-      state.categoriesExpanded = !state.categoriesExpanded;
-      renderCategoryPills();
-    });
-
     window.addEventListener("resize", () => {
-      renderFilterCollapseUI();
-      renderDesktopSidebarUI();
+      syncTopbarOffsetVar();
+      syncFilterBarScrollFade();
+      if (state.openPanel) {
+        const mobile = isMobileSheetMode();
+        const backdrop = document.getElementById("filter-sheet-backdrop");
+        if (backdrop) backdrop.classList.toggle("hidden", !mobile);
+        setMobileDrawerLock(mobile);
+        if (!mobile) positionDesktopPopover(state.openPanel);
+      }
       if (lb.isOpen && lb.scale > 1.01) {
         const clamped = clampPan(lb.tx, lb.ty, lb.scale);
         lb.tx = clamped.tx;
@@ -2748,6 +3339,16 @@
         applyTransform(false);
       }
     });
+
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (state.openPanel && !isMobileSheetMode()) {
+          positionDesktopPopover(state.openPanel);
+        }
+      },
+      { passive: true }
+    );
 
     initLightboxEvents();
 
@@ -2760,19 +3361,17 @@
     }
 
     if (ITEMS.length > 0) {
-      applySavedCityPreferenceIfEligible();
+      applySavedLocationPreferenceIfEligible();
       renderAll();
     } else {
       const loaded = await refreshLiveData();
       if (loaded || ITEMS.length > 0) {
-        applySavedCityPreferenceIfEligible();
+        applySavedLocationPreferenceIfEligible();
         renderAll();
       } else {
-        renderCityTabs();
-        renderDistrictPills();
+        renderFilterBarUI();
+        renderLocationPanel();
         renderCategoryPills();
-        syncShippingCardUI();
-        renderFilterCollapseUI();
       }
     }
   }

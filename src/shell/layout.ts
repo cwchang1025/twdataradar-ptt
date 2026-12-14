@@ -198,6 +198,7 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
           document.body.classList.contains("mobile-drawer-open");
         if (window.innerWidth > 768 || y <= 10 || searchFocused || overlayOpen) {
           topbar.classList.remove("is-scroll-hidden");
+          document.documentElement.classList.remove("sr-topbar-hidden");
           lastY = y;
           dir = 0;
           accum = 0;
@@ -215,8 +216,10 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
         }
         if (dir === 1 && accum > 30 && y > 80) {
           topbar.classList.add("is-scroll-hidden");
+          document.documentElement.classList.add("sr-topbar-hidden");
         } else if (dir === -1 && accum > 20) {
           topbar.classList.remove("is-scroll-hidden");
+          document.documentElement.classList.remove("sr-topbar-hidden");
         }
       }
       window.addEventListener(
@@ -232,6 +235,7 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
       window.addEventListener("resize", function () {
         if (window.innerWidth > 768) {
           topbar.classList.remove("is-scroll-hidden");
+          document.documentElement.classList.remove("sr-topbar-hidden");
           dir = 0;
           accum = 0;
         }

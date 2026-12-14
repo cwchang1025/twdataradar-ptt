@@ -8,9 +8,10 @@ import {
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   renderActiveCityLinksHtml,
+  renderMarketFilterBar,
+  renderMarketFilterPanels,
   renderMarketModalAndToast,
   renderMarketSearchHtml,
-  renderMarketSidebar,
   renderMarketSubpage,
   renderPaginationBarHtml,
   renderPerPageSelectHtml,
@@ -75,11 +76,17 @@ export function renderGiveMainPage(payload: MarketPayload): string {
         </div>
       </div>`;
 
-  const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar("give", "all", payload)}
+  const filterBarHtml = renderMarketFilterBar({
+    scope: "give",
+    defaultCity: "all",
+    totalCount: giveItems.length,
+  });
 
+  const mainHtml = `${filterBarHtml}
+
+  <main class="sr-container market-workspace">
     <div class="market-main-area">
-      <section class="toolbar-wrap" aria-label="排序與顯示設定">
+      <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
           <span class="result-count" id="result-count">顯示 ${giveItems.length} 件物件</span>
         </div>
@@ -177,7 +184,7 @@ ${renderPaginationBarHtml()}
         <a href="/ptt/">PTT 總覽</a>
         <a href="/about/">關於本站</a>
         <span class="sr-kbd-hint mono">按 <kbd>/</kbd> 快速搜尋</span>`,
-    modalsHtml: renderMarketModalAndToast(),
+    modalsHtml: `${renderMarketFilterPanels("give", "all", payload, giveItems.length)}\n${renderMarketModalAndToast()}`,
     scriptsHtml,
     includeSharedThemeJs: false,
   });

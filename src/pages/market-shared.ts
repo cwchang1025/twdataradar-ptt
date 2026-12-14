@@ -683,7 +683,120 @@ export function renderMarketSearchHtml(placeholder: string, ariaLabel: string): 
       </div>`;
 }
 
-function renderSsrCityPickerHtml(
+export interface MarketFilterBarOptions {
+  scope: "trade" | "give";
+  defaultCity?: string;
+  defaultCategory?: string;
+  defaultIntent?: string;
+  totalCount: number;
+  sellCount?: number;
+  swapCount?: number;
+}
+
+export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
+  const isGive = opts.scope === "give";
+  const defaultCity = opts.defaultCity || "all";
+  const hasDefaultCity = defaultCity !== "all";
+  const defaultCategory = opts.defaultCategory || "全部";
+  const hasDefaultCategory = defaultCategory !== "全部";
+  const cityLabel = hasDefaultCity
+    ? `📍 ${CITY_SHORT[defaultCity] || defaultCity}`
+    : "📍 全部地區";
+  const shipLabel = hasDefaultCity ? "📦 含可寄送" : "📦 可寄送";
+  const onlineBase = isGive ? "線上轉贈" : "線上票券";
+  const onlineLabel = hasDefaultCity ? `🎟️ 含${onlineBase}` : `🎟️ ${onlineBase}`;
+  const catLabel = hasDefaultCategory ? `分類：${defaultCategory}` : "分類：全部";
+
+  const intentTabsHtml = isGive
+    ? ""
+    : `        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
+          <button type="button" class="intent-tab ${!opts.defaultIntent ? "active" : ""}" data-intent="all">
+            全部 <span class="tab-badge num" data-count-for="all">${opts.totalCount}</span>
+          </button>
+          <button type="button" class="intent-tab tab-sell" data-intent="sell">
+            二手出售 <span class="tab-badge num" data-count-for="sell">${opts.sellCount ?? 0}</span>
+          </button>
+          <button type="button" class="intent-tab tab-swap ${
+            opts.defaultIntent === "swap" ? "active" : ""
+          }" data-intent="swap">
+            以物易物 <span class="tab-badge num" data-count-for="swap">${opts.swapCount ?? 0}</span>
+          </button>
+        </div>
+        <span class="filter-bar-sep" aria-hidden="true"></span>\n`;
+
+  const sortSelectHtml = isGive
+    ? ""
+    : `        <select id="sort-select" class="sort-select filter-bar-sort" aria-label="排序方式">
+          <option value="newest">最新刊登</option>
+          <option value="price-asc">價格由低到高</option>
+          <option value="price-desc">價格由高到低</option>
+        </select>\n`;
+
+  return `  <section class="market-filter-bar" id="market-filter-bar" aria-label="篩選條件">
+    <div class="sr-container filter-bar-inner">
+      <div class="filter-bar-scroll-wrap" id="filter-bar-scroll-wrap">
+        <div class="filter-bar-scroll" id="filter-bar-scroll">
+        <button
+          type="button"
+          id="location-filter-btn"
+          class="filter-pill-btn ${hasDefaultCity ? "is-active" : ""}"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="location-panel"
+        >
+          <span id="location-filter-label">${escapeHtml(cityLabel)}</span>
+          <span class="filter-pill-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <button
+          type="button"
+          id="shipping-filter-btn"
+          class="filter-pill-btn"
+          aria-pressed="false"
+        >${escapeHtml(shipLabel)}</button>
+
+        <button
+          type="button"
+          id="online-filter-btn"
+          class="filter-pill-btn"
+          aria-pressed="false"
+        >${escapeHtml(onlineLabel)}</button>
+
+        <span class="filter-bar-sep" aria-hidden="true"></span>
+
+${intentTabsHtml}        <button
+          type="button"
+          id="category-filter-btn"
+          class="filter-pill-btn ${hasDefaultCategory ? "is-active" : ""}"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="category-panel"
+        >
+          <span id="category-filter-label">${escapeHtml(catLabel)}</span>
+          <span class="filter-pill-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <button
+          type="button"
+          id="more-filter-btn"
+          class="filter-pill-btn"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="more-panel"
+        >
+          <span>篩選</span>
+          <span id="more-filter-badge" class="filter-pill-badge num hidden">0</span>
+          <span class="filter-pill-caret" aria-hidden="true">▾</span>
+        </button>
+
+${sortSelectHtml}        </div>
+      </div>
+      <button type="button" id="reset-filters-btn" class="filter-reset-btn hidden">重設</button>
+    </div>
+  </section>`;
+}
+
+function renderSsrRegionRowsHtml(
   scope: "trade" | "give",
   defaultCity: string,
   payload?: MarketPayload
@@ -694,184 +807,171 @@ function renderSsrCityPickerHtml(
       : (it: MarketItem) => it.intent === "sell" || it.intent === "swap";
   const activeItems = payload ? getActiveMarketItems(payload.ITEMS || [], scopePredicate) : [];
   const cityCounts: Record<string, number> = {};
+  const regionCounts: Record<string, number> = {};
+
   for (const it of activeItems) {
-    for (const c of it.cities || []) {
+    const itemCities = Array.isArray(it.cities) ? it.cities : [];
+    const seenCities = new Set<string>();
+    const seenRegions = new Set<string>();
+    for (const c of itemCities) {
+      if (!c || seenCities.has(c)) continue;
+      seenCities.add(c);
       cityCounts[c] = (cityCounts[c] || 0) + 1;
+      const meta = CITY_META_BY_CITY[c];
+      if (meta && !seenRegions.has(meta.regionId)) {
+        seenRegions.add(meta.regionId);
+        regionCounts[meta.regionId] = (regionCounts[meta.regionId] || 0) + 1;
+      }
     }
   }
 
-  const allBtn =
-    `<button type="button" class="seg-btn city-all-btn ${defaultCity === "all" ? "active" : ""}" data-city="all" aria-label="全部地區" title="全部縣市地區">` +
-    `<span>全部地區</span>` +
-    `${payload ? `<span class="pill-count num">${activeItems.length}</span>` : ""}` +
-    `</button>`;
-
-  const groupBlocks = REGION_GROUPS.map((group) => {
-    const visibleCities = group.cities.filter((city) => {
-      if (!payload) return true;
-      return (cityCounts[city] || 0) > 0 || city === defaultCity;
-    });
-    if (visibleCities.length === 0) return "";
-    const btns = visibleCities
+  return REGION_GROUPS.map((group) => {
+    const regionCnt = regionCounts[group.id] || 0;
+    const allSelected = group.cities.every((c) => c === defaultCity);
+    const chipsHtml = group.cities
       .map((city) => {
         const short = CITY_SHORT[city] || city;
-        const isActive = defaultCity === city;
         const cnt = cityCounts[city] || 0;
-        const countSpan = payload ? `<span class="pill-count num">${cnt}</span>` : "";
-        return `<button type="button" class="seg-btn city-btn ${
-          isActive ? "active" : ""
-        }" data-city="${escapeHtml(city)}" aria-label="${escapeHtml(city)}" title="${escapeHtml(
-          city
-        )}"><span>${escapeHtml(short)}</span>${countSpan}</button>`;
+        const isSelected = defaultCity === city;
+        const zeroCls = cnt === 0 ? "is-zero" : "";
+        const selCls = isSelected ? "is-selected" : "";
+        return (
+          `<div class="city-split-chip ${selCls} ${zeroCls}" data-city="${escapeHtml(city)}">` +
+          `<button type="button" class="city-chip-main" data-city-toggle="${escapeHtml(city)}" aria-pressed="${
+            isSelected ? "true" : "false"
+          }">` +
+          `${isSelected ? '<span class="city-check-mark" aria-hidden="true">✓</span>' : ""}` +
+          `<span>${escapeHtml(short)}</span>` +
+          `<span class="city-chip-count num">${cnt}</span>` +
+          `</button>` +
+          `<button type="button" class="city-chip-expand" data-city-expand="${escapeHtml(
+            city
+          )}" aria-expanded="false" aria-label="展開${escapeHtml(short)}行政區">+</button>` +
+          `</div>`
+        );
       })
       .join("");
+
     return (
-      `<div class="region-group" data-region="${escapeHtml(group.id)}">` +
-      `<div class="region-group-label">${escapeHtml(group.label)}</div>` +
-      `<div class="region-city-grid">${btns}</div>` +
+      `<div class="loc-region-block" data-region-id="${escapeHtml(group.id)}">` +
+      `<div class="loc-region-row">` +
+      `<label class="loc-region-label">` +
+      `<input type="checkbox" class="loc-region-checkbox" data-region-id="${escapeHtml(group.id)}"${
+        allSelected ? " checked" : ""
+      } />` +
+      `<span class="loc-region-name">${escapeHtml(group.label)}</span>` +
+      `<span class="loc-region-count num">(${regionCnt})</span>` +
+      `</label>` +
+      `<div class="loc-city-chips">${chipsHtml}</div>` +
+      `</div>` +
       `</div>`
     );
-  })
-    .filter(Boolean)
-    .join("\n            ");
-
-  return `${allBtn}\n            ${groupBlocks}`;
+  }).join("\n        ");
 }
 
-export function renderMarketSidebar(
+export function renderMarketFilterPanels(
   scope: "trade" | "give",
   defaultCity = "all",
-  payload?: MarketPayload
+  payload?: MarketPayload,
+  initialMatchCount = 0
 ): string {
   const isGive = scope === "give";
-  const shippingLabel = isGive ? "📦 全台可寄送／線上轉贈" : "📦 全台可寄送／線上票券";
-  const shippingTitle = isGive
-    ? "自動切換為全台範圍，僅顯示可寄送／店到店或線上轉贈之物件"
-    : "自動切換為全台範圍，僅顯示可寄送／店到店或線上票券／點數之物件";
+  const onlineLabel = isGive ? "同時顯示線上轉贈" : "同時顯示線上票券";
+  const activeLabel = isGive ? "隱藏已贈出" : "隱藏已售出";
   const activeTitle = isGive
     ? "隱藏標題已標記「已贈出」「結束」的物件"
     : "隱藏標題已標記「已售出」「結束」的物件";
-  const activeLabel = isGive ? "隱藏已贈出" : "隱藏已售出";
+  const resellerLabel = isGive ? "過濾多板重複刊登" : "過濾多板商業賣家";
   const resellerTitle = isGive
     ? "隱藏跨多板重複刊登的異常帳號"
     : "隱藏跨多板重複刊登同類商品的常駐／準商業帳號";
-  const resellerLabel = isGive ? "過濾多板重複刊登" : "過濾多板商業賣家";
-  const cityPickerHtml = renderSsrCityPickerHtml(scope, defaultCity, payload);
+  const regionRowsHtml = renderSsrRegionRowsHtml(scope, defaultCity, payload);
 
-  return `    <aside class="market-filter-aside filter-panel" id="filter-panel" aria-label="條件篩選">
-      <button
-        type="button"
-        id="toggle-filters-btn"
-        class="filter-toggle-btn"
-        aria-expanded="true"
-        aria-controls="filter-collapsible-body"
-      >
-        <span>篩選區域／分類</span>
-        <span class="mono">
-          <span id="toggle-filters-badge" class="filter-active-badge num hidden">0</span>
-          <span id="toggle-filters-label" class="sr-only">收合篩選</span>
-          <span id="toggle-filters-arrow" class="filter-arrow" aria-hidden="true">▲</span>
-        </span>
-      </button>
+  return `  <div id="filter-sheet-backdrop" class="filter-sheet-backdrop hidden" aria-hidden="true"></div>
 
-      <div id="collapsed-filter-summary" class="collapsed-summary hidden"></div>
-
-      <div id="filter-collapsible-body" class="filter-collapsible-body">
-        <div class="sidebar-section">
-          <label class="shipping-quick-card swiss-toggle-row" id="shipping-quick-card" title="${shippingTitle}">
-            <span class="shipping-quick-label">${shippingLabel}</span>
-            <span class="swiss-toggle-switch">
-              <input type="checkbox" id="filter-shipping" />
-              <span class="swiss-toggle-track" aria-hidden="true"></span>
-            </span>
-          </label>
-
-          <div class="sidebar-section-head">
-            <span class="sidebar-section-title">生活圈區域</span>
-            <span class="sidebar-section-hint">六大生活圈</span>
-          </div>
-          <div class="region-city-picker" id="city-switcher" role="group" aria-label="生活圈與縣市切換">
-            ${cityPickerHtml}
-          </div>
-          <button
-            type="button"
-            id="toggle-districts-btn"
-            class="sidebar-subtoggle-btn hidden"
-            aria-expanded="false"
-            aria-controls="district-pills"
-          >
-            <span id="toggle-districts-label">展開行政區細選</span>
-            <span class="sidebar-subtoggle-arrow" aria-hidden="true">▾</span>
-          </button>
-          <div class="district-pills hidden" id="district-pills" role="group" aria-label="縣市行政區複選"></div>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="sidebar-section-head">
-            <span class="sidebar-section-title">物品分類</span>
-          </div>
-          <div class="category-all-wrap" id="category-all-wrap" role="tablist" aria-label="物品分類"></div>
-          <button
-            type="button"
-            id="toggle-categories-btn"
-            class="sidebar-subtoggle-btn"
-            aria-expanded="false"
-            aria-controls="category-pills"
-          >
-            <span id="toggle-categories-label">展開細項分類</span>
-            <span class="sidebar-subtoggle-arrow" aria-hidden="true">▾</span>
-          </button>
-          <div class="category-pills hidden" id="category-pills" role="tablist" aria-label="細項物品分類"></div>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="sidebar-section-head">
-            <span class="sidebar-section-title">資料來源</span>
-          </div>
-          <div class="source-switcher segmented-control" id="source-switcher" role="group" aria-label="資料來源">
-            <button type="button" class="seg-btn active" data-source="all">全部來源</button>
-            <button type="button" class="seg-btn" data-source="article">獨立文章</button>
-            <button type="button" class="seg-btn" data-source="pinned_push">置底集中串</button>
-          </div>
-        </div>
-
-        <div class="sidebar-section">
-          <div class="sidebar-toggles">
-            <label class="swiss-toggle-row" title="${activeTitle}">
-              <span>${activeLabel}</span>
-              <span class="swiss-toggle-switch">
-                <input type="checkbox" id="filter-active-only" checked />
-                <span class="swiss-toggle-track" aria-hidden="true"></span>
-              </span>
-            </label>
-            <label class="swiss-toggle-row" title="${resellerTitle}">
-              <span>${resellerLabel}</span>
-              <span class="swiss-toggle-switch">
-                <input type="checkbox" id="filter-hide-reseller" checked />
-                <span class="swiss-toggle-track" aria-hidden="true"></span>
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <button type="button" id="reset-filters-btn" class="text-btn hidden">清除篩選</button>
+  <div id="location-panel" class="filter-popover loc-panel hidden" role="dialog" aria-modal="false" aria-label="選擇面交地區">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="loc-panel-head">
+      <div class="loc-panel-title">選擇面交地區</div>
+      <div class="loc-panel-head-actions">
+        <button type="button" id="loc-panel-all-btn" class="loc-all-reset-btn">全部地區</button>
+        <button type="button" id="loc-panel-close-btn" class="sheet-close-btn" aria-label="關閉地區面板">✕</button>
       </div>
-    </aside>
-    <div class="sidebar-edge-rail">
-      <button
-        type="button"
-        id="desktop-sidebar-toggle"
-        class="sidebar-edge-handle"
-        title="隱藏篩選欄"
-        aria-label="隱藏篩選欄"
-        aria-expanded="true"
-        aria-controls="filter-panel"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-      </button>
-    </div>`;
+    </div>
+    <div id="loc-panel-body" class="loc-panel-body">
+      ${regionRowsHtml}
+    </div>
+    <div class="loc-panel-foot">
+      <div class="loc-foot-toggles">
+        <label class="loc-foot-check">
+          <input type="checkbox" id="loc-foot-shipping" />
+          <span>同時顯示全台可寄送</span>
+        </label>
+        <label class="loc-foot-check">
+          <input type="checkbox" id="loc-foot-online" />
+          <span>${onlineLabel}</span>
+        </label>
+      </div>
+      <div class="loc-foot-actions">
+        <button type="button" id="loc-panel-clear-btn" class="loc-clear-btn">清除</button>
+        <button type="button" id="loc-panel-apply-btn" class="loc-apply-btn">套用（共 <span id="loc-panel-match-count" class="num">${initialMatchCount}</span> 筆）</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="category-panel" class="filter-popover cat-panel hidden" role="dialog" aria-modal="false" aria-label="選擇物品分類">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="loc-panel-head">
+      <div class="loc-panel-title">物品分類</div>
+      <div class="loc-panel-head-actions">
+        <button type="button" id="cat-panel-close-btn" class="sheet-close-btn" aria-label="關閉分類面板">✕</button>
+      </div>
+    </div>
+    <div id="category-pills" class="cat-panel-grid" role="tablist" aria-label="物品分類"></div>
+    <div class="sheet-only-foot">
+      <button type="button" id="cat-panel-apply-btn" class="loc-apply-btn">完成</button>
+    </div>
+  </div>
+
+  <div id="more-panel" class="filter-popover more-panel hidden" role="dialog" aria-modal="false" aria-label="進階篩選條件">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="loc-panel-head">
+      <div class="loc-panel-title">進階篩選</div>
+      <div class="loc-panel-head-actions">
+        <button type="button" id="more-panel-close-btn" class="sheet-close-btn" aria-label="關閉進階篩選">✕</button>
+      </div>
+    </div>
+    <div class="more-panel-body">
+      <div class="more-panel-section">
+        <div class="more-panel-label">資料來源</div>
+        <div class="source-switcher segmented-control" id="source-switcher" role="group" aria-label="資料來源">
+          <button type="button" class="seg-btn active" data-source="all">全部來源</button>
+          <button type="button" class="seg-btn" data-source="article">獨立文章</button>
+          <button type="button" class="seg-btn" data-source="pinned_push">置底集中串</button>
+        </div>
+      </div>
+      <div class="more-panel-section">
+        <label class="swiss-toggle-row" title="${activeTitle}">
+          <span>${activeLabel}</span>
+          <span class="swiss-toggle-switch">
+            <input type="checkbox" id="filter-active-only" checked />
+            <span class="swiss-toggle-track" aria-hidden="true"></span>
+          </span>
+        </label>
+        <label class="swiss-toggle-row" title="${resellerTitle}">
+          <span>${resellerLabel}</span>
+          <span class="swiss-toggle-switch">
+            <input type="checkbox" id="filter-hide-reseller" checked />
+            <span class="swiss-toggle-track" aria-hidden="true"></span>
+          </span>
+        </label>
+      </div>
+    </div>
+    <div class="sheet-only-foot">
+      <button type="button" id="more-panel-reset-btn" class="loc-clear-btn">恢復預設</button>
+      <button type="button" id="more-panel-apply-btn" class="loc-apply-btn">套用</button>
+    </div>
+  </div>`;
 }
 
 export function renderActiveCityLinksHtml(
@@ -968,21 +1068,6 @@ export function renderMarketSubpage(
 
   const sellCount = activeItems.filter((it) => it.intent === "sell").length;
   const swapCount = activeItems.filter((it) => it.intent === "swap").length;
-  const intentTabsBlock = isGive
-    ? ""
-    : `        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
-          <button type="button" class="intent-tab ${!cfg.defaultIntent ? "active" : ""}" data-intent="all">
-            全部 <span class="tab-badge num" data-count-for="all">${activeItems.length}</span>
-          </button>
-          <button type="button" class="intent-tab tab-sell" data-intent="sell">
-            二手出售 <span class="tab-badge num" data-count-for="sell">${sellCount}</span>
-          </button>
-          <button type="button" class="intent-tab tab-swap ${
-            cfg.defaultIntent === "swap" ? "active" : ""
-          }" data-intent="swap">
-            以物易物 <span class="tab-badge num" data-count-for="swap">${swapCount}</span>
-          </button>
-        </div>`;
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
         <div class="sr-live-meta mono">
@@ -1003,15 +1088,7 @@ export function renderMarketSubpage(
           isUnenabledCity
             ? `「${escapeHtml(cfg.shortName)}」地方板即將開放收錄`
             : `目前暫無符合「${escapeHtml(cfg.shortName)}」的活躍物件`
-        }</strong><p>系統每 30 分鐘自動同步已啟用之 PTT 地方板（目前共 ${(payload.BOARDS || []).length} 板），您也可切換左側其他生活圈或開啟「全台可寄送」瀏覽跨縣市物件。</p></div>`;
-
-  const sortSelectBlock = isGive
-    ? ""
-    : `          <select id="sort-select" class="sort-select" aria-label="排序方式">
-            <option value="newest">最新刊登</option>
-            <option value="price-asc">價格由低到高</option>
-            <option value="price-desc">價格由高到低</option>
-          </select>`;
+        }</strong><p>系統每 30 分鐘自動同步已啟用之 PTT 地方板（目前共 ${(payload.BOARDS || []).length} 板），您也可調整上方「地區」篩選或開啟「可寄送／線上」瀏覽跨縣市物件。</p></div>`;
 
   const showCityRules =
     Boolean(cfg.includeCityRules && cfg.defaultCity && activeCities.has(cfg.defaultCity));
@@ -1033,16 +1110,25 @@ export function renderMarketSubpage(
     .map((p) => `<a href="/ptt/${p.slug}/">${escapeHtml(p.shortName)}</a>`)
     .join("\n        ");
 
-  const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar(cfg.scope, cfg.defaultCity || "all", payload)}
+  const filterBarHtml = renderMarketFilterBar({
+    scope: cfg.scope,
+    defaultCity: cfg.defaultCity || "all",
+    defaultCategory: cfg.defaultCategory || "全部",
+    defaultIntent: cfg.defaultIntent,
+    totalCount: activeItems.length,
+    sellCount,
+    swapCount,
+  });
 
+  const mainHtml = `${filterBarHtml}
+
+  <main class="sr-container market-workspace">
     <div class="market-main-area">
-      <section class="toolbar-wrap" aria-label="排序與顯示設定">
+      <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-${intentTabsBlock ? `${intentTabsBlock}\n` : ""}          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
+          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
         </div>
         <div class="toolbar-right">
-${sortSelectBlock}
 ${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
             <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
@@ -1126,7 +1212,12 @@ ${renderPaginationBarHtml()}
     footerRightHtml: `        ${showCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
         <a href="/ptt/">PTT 總覽</a>
         <a href="/about/">關於本站</a>`,
-    modalsHtml: renderMarketModalAndToast(),
+    modalsHtml: `${renderMarketFilterPanels(
+      cfg.scope,
+      cfg.defaultCity || "all",
+      payload,
+      activeItems.length
+    )}\n${renderMarketModalAndToast()}`,
     scriptsHtml,
     includeSharedThemeJs: false,
   });

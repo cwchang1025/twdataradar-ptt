@@ -9,9 +9,10 @@ import {
   getActiveMarketItems,
   renderActiveCityLinksHtml,
   renderBoardRulesTable,
+  renderMarketFilterBar,
+  renderMarketFilterPanels,
   renderMarketModalAndToast,
   renderMarketSearchHtml,
-  renderMarketSidebar,
   renderMarketSubpage,
   renderPaginationBarHtml,
   renderPerPageSelectHtml,
@@ -83,32 +84,24 @@ export function renderTradeMainPage(payload: MarketPayload): string {
         </div>
       </div>`;
 
-  const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar("trade", "all", payload)}
+  const filterBarHtml = renderMarketFilterBar({
+    scope: "trade",
+    defaultCity: "all",
+    totalCount: tradeItems.length,
+    sellCount,
+    swapCount,
+  });
 
+  const mainHtml = `${filterBarHtml}
+
+  <main class="sr-container market-workspace">
     <div class="market-main-area">
-      <section class="toolbar-wrap" aria-label="排序與顯示設定">
+      <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-          <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
-            <button type="button" class="intent-tab active" data-intent="all">
-              全部 <span class="tab-badge num" data-count-for="all">${tradeItems.length}</span>
-            </button>
-            <button type="button" class="intent-tab tab-sell" data-intent="sell">
-              二手出售 <span class="tab-badge num" data-count-for="sell">${sellCount}</span>
-            </button>
-            <button type="button" class="intent-tab tab-swap" data-intent="swap">
-              以物易物 <span class="tab-badge num" data-count-for="swap">${swapCount}</span>
-            </button>
-          </div>
           <span class="result-count" id="result-count">顯示 ${tradeItems.length} 件物件</span>
         </div>
 
         <div class="toolbar-right">
-          <select id="sort-select" class="sort-select" aria-label="排序方式">
-            <option value="newest">最新刊登</option>
-            <option value="price-asc">價格由低到高</option>
-            <option value="price-desc">價格由高到低</option>
-          </select>
 ${renderPerPageSelectHtml()}
 
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
@@ -217,7 +210,7 @@ ${renderPaginationBarHtml()}
         <a href="/ptt/">PTT 總覽</a>
         <a href="/about/">關於本站</a>
         <span class="sr-kbd-hint mono">按 <kbd>/</kbd> 快速搜尋</span>`,
-    modalsHtml: renderMarketModalAndToast(),
+    modalsHtml: `${renderMarketFilterPanels("trade", "all", payload, tradeItems.length)}\n${renderMarketModalAndToast()}`,
     scriptsHtml,
     includeSharedThemeJs: false,
   });
