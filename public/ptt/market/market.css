@@ -2780,25 +2780,135 @@ select {
   color: var(--text-muted);
 }
 
-.market-filter-aside .city-switcher {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  padding: 3px;
-  margin-bottom: 6px;
+.shipping-quick-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.market-filter-aside .city-switcher .seg-btn {
-  padding: 5px 2px;
+.shipping-quick-card:hover {
+  border-color: var(--border-hover, var(--border-strong));
+}
+
+.shipping-quick-card.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.shipping-quick-label {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.region-city-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.region-city-picker .city-all-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.region-city-picker .city-all-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.region-city-picker .city-all-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.region-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.region-group-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.region-city-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.region-city-picker .city-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text-secondary);
   font-size: 11.5px;
+  font-weight: 600;
   text-align: center;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.market-filter-aside .city-switcher .city-selected-dot {
-  margin-left: 2px;
+.region-city-picker .city-btn:hover {
+  background: var(--surface-subtle);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.region-city-picker .city-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.region-city-picker .city-btn .pill-count,
+.region-city-picker .city-all-btn .pill-count {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.region-city-picker .city-btn.active .pill-count,
+.region-city-picker .city-all-btn.active .pill-count {
+  color: var(--accent);
+}
+
+.region-city-picker .city-selected-dot {
+  margin-left: 1px;
   padding: 0 4px;
   font-size: 9.5px;
 }
@@ -3542,6 +3652,27 @@ select {
   .sidebar-subtoggle-btn {
     min-height: 38px;
     padding: 6px 10px;
+  }
+
+  .shipping-quick-card {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .region-city-picker .city-all-btn {
+    min-height: 38px;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .region-city-grid {
+    gap: 6px;
+  }
+
+  .region-city-picker .city-btn {
+    min-height: 36px;
+    padding: 6px 6px;
+    font-size: 12.5px;
   }
 
   .market-filter-aside .category-all-wrap .pill-btn {

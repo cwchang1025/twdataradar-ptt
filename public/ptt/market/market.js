@@ -44,24 +44,39 @@
 
   const VALID_PER_PAGES = [24, 48, 96];
 
-  const CITY_ORDER = ["台北市", "新北市", "基隆市", "桃園市", "台中市", "台南市", "高雄市"];
-  const CITY_SHORT = {
-    台北市: "台北",
-    新北市: "新北",
-    基隆市: "基隆",
-    桃園市: "桃園",
-    台中市: "台中",
-    台南市: "台南",
-    高雄市: "高雄",
-  };
+  const LAST_CITY_STORAGE_KEY = "twdr_market_last_city";
+
+  const DEFAULT_REGION_GROUPS = [
+    { id: "north-core", label: "北北基", cities: [{ city: "台北市", short: "台北" }, { city: "新北市", short: "新北" }, { city: "基隆市", short: "基隆" }] },
+    { id: "taozhumiao", label: "桃竹苗", cities: [{ city: "桃園市", short: "桃園" }, { city: "新竹地區", short: "新竹" }, { city: "苗栗縣", short: "苗栗" }] },
+    { id: "central", label: "中彰投", cities: [{ city: "台中市", short: "台中" }, { city: "彰化縣", short: "彰化" }, { city: "南投縣", short: "南投" }] },
+    { id: "yunjianan", label: "雲嘉南", cities: [{ city: "雲林縣", short: "雲林" }, { city: "嘉義地區", short: "嘉義" }, { city: "台南市", short: "台南" }] },
+    { id: "gaoping", label: "高屏", cities: [{ city: "高雄市", short: "高雄" }, { city: "屏東縣", short: "屏東" }] },
+    { id: "east-islands", label: "宜花東離島", cities: [{ city: "宜蘭縣", short: "宜蘭" }, { city: "花蓮縣", short: "花蓮" }, { city: "台東縣", short: "台東" }, { city: "澎湖縣", short: "澎湖" }] },
+  ];
+
+  const REGION_GROUPS =
+    Array.isArray(PAGE_CFG.regionGroups) && PAGE_CFG.regionGroups.length > 0
+      ? PAGE_CFG.regionGroups
+      : DEFAULT_REGION_GROUPS;
+
+  const CITY_SHORT = {};
+  for (const grp of REGION_GROUPS) {
+    for (const entry of grp.cities || []) {
+      if (entry && entry.city) CITY_SHORT[entry.city] = entry.short || entry.city;
+    }
+  }
 
   function getKnownCities() {
-    const set = new Set(CITY_ORDER);
+    const set = new Set(Object.keys(CITY_SHORT));
     for (const b of BOARDS) {
       if (b && b.city) set.add(b.city);
     }
     return Array.from(set);
   }
+
+  let initialUrlCity = null;
+  let hasUrlLocationParam = false;
 
   const state = {
     search: "",
@@ -107,6 +122,37 @@
     return String(str ?? "")
       .replace(/股里[（(]五股八里[）)]/g, "五股八里")
       .replace(/股里/g, "五股八里");
+  }
+
+  function formatDistrictPillLabel(district) {
+    const clean = formatPlaceText(district).trim();
+    if (!clean) return "";
+    return /^全/.test(clean) ? "未指定行政區" : clean;
+  }
+
+  function formatTransitLabel(station) {
+    const s = String(station ?? "").trim();
+    if (!s) return "";
+    if (/^(?:捷運|台鐵|臺鐵|高鐵|輕軌|機捷)/.test(s) || /(?:車站|火車站|高鐵)/.test(s)) {
+      return s.replace(/^臺鐵/, "台鐵");
+    }
+    return `捷運${s}`;
+  }
+
+  function savePreferredCity(city) {
+    if (PAGE_CFG.defaultCity) return;
+    try {
+      if (!city || city === "all") {
+        localStorage.removeItem(LAST_CITY_STORAGE_KEY);
+      } else {
+        localStorage.setItem(LAST_CITY_STORAGE_KEY, city);
+      }
+    } catch (_) {}
+  }
+
+  function syncShippingCardUI() {
+    const card = document.getElementById("shipping-quick-card");
+    if (card) card.classList.toggle("is-active", Boolean(state.shippingOnly));
   }
 
   function formatPriceDisplay(item) {
@@ -278,12 +324,18 @@
     if (intent !== "all" && item.intent !== intent) return false;
     if (source !== "all" && item.sourceType !== source) return false;
 
-    if (districts.size > 0) {
-      const hit = item.districts.some((d) => districts.has(d));
-      if (!hit) return false;
-    } else if (city !== "all") {
-      const itemCities = item.cities || [BOARD_BY_ID[item.boards[0]]?.city].filter(Boolean);
+    if (city !== "all") {
+      const itemCities =
+        Array.isArray(item.cities) && item.cities.length > 0
+          ? item.cities
+          : [BOARD_BY_ID[item.boards[0]]?.city].filter(Boolean);
       if (!itemCities.includes(city)) return false;
+    }
+
+    if (districts.size > 0) {
+      const itemDistricts = Array.isArray(item.districts) ? item.districts : [];
+      const hit = itemDistricts.some((d) => districts.has(d));
+      if (!hit) return false;
     }
 
     if (category !== "全部" && item.category !== category) return false;
@@ -370,29 +422,118 @@
 
   // ---------- 渲染篩選器 ----------
 
+  function getCityTotalCounts() {
+    const counts = {};
+    let total = 0;
+    for (const it of ITEMS) {
+      if (!matchesBaseFilters(it, {
+        intent: "all",
+        source: "all",
+        city: "all",
+        districts: new Set(),
+        category: "全部",
+      })) {
+        continue;
+      }
+      total++;
+      const cList =
+        Array.isArray(it.cities) && it.cities.length > 0
+          ? it.cities
+          : [BOARD_BY_ID[it.boards[0]]?.city].filter(Boolean);
+      for (const c of cList) {
+        if (c) counts[c] = (counts[c] || 0) + 1;
+      }
+    }
+    return { counts, total };
+  }
+
+  function applyCitySelection(nextCity, persist = true) {
+    state.city = nextCity || "all";
+    state.districts.clear();
+    state.districtsExpanded = false;
+    if (persist) savePreferredCity(state.city);
+    resetToFirstPage();
+    renderAll();
+  }
+
   function renderCityTabs() {
     const switcher = document.getElementById("city-switcher");
     if (!switcher) return;
-    const selectedByCity = {};
-    for (const c of getKnownCities()) selectedByCity[c] = 0;
-    for (const d of state.districts) {
-      const b = BOARDS.find((x) => x.district === d);
-      if (b && b.city) {
-        selectedByCity[b.city] = (selectedByCity[b.city] || 0) + 1;
-      }
+
+    const { counts, total } = getCityTotalCounts();
+    const listedCities = new Set();
+    const groupsToRender = REGION_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      cities: (g.cities || []).filter((c) => {
+        listedCities.add(c.city);
+        const cnt = counts[c.city] || 0;
+        return (
+          cnt > 0 ||
+          c.city === PAGE_CFG.defaultCity ||
+          c.city === initialUrlCity ||
+          c.city === state.city
+        );
+      }),
+    })).filter((g) => g.cities.length > 0);
+
+    // 若資料中出現未定義在六大生活圈的額外縣市，補充在最後
+    const extraCities = getKnownCities().filter((c) => {
+      if (listedCities.has(c)) return false;
+      const cnt = counts[c] || 0;
+      return cnt > 0 || c === PAGE_CFG.defaultCity || c === initialUrlCity || c === state.city;
+    });
+    if (extraCities.length > 0) {
+      groupsToRender.push({
+        id: "other",
+        label: "其他地區",
+        cities: extraCities.map((c) => ({ city: c, short: CITY_SHORT[c] || c })),
+      });
     }
 
-    switcher.querySelectorAll(".seg-btn").forEach((btn) => {
-      const c = btn.dataset.city;
-      btn.classList.toggle("active", state.city === c);
-      if (c && c !== "all") {
-        const label = CITY_SHORT[c] || c;
-        const cnt = selectedByCity[c] || 0;
-        btn.innerHTML =
-          cnt > 0
-            ? `${escapeHtml(label)}<span class="city-selected-dot num">${cnt}</span>`
-            : escapeHtml(label);
-      }
+    const allActive = state.city === "all";
+    const allBtnHtml = `
+      <button type="button" class="seg-btn city-all-btn ${allActive ? "active" : ""}" data-city="all" aria-label="全部地區" title="全部縣市地區">
+        <span>全部地區</span>
+        <span class="pill-count num">${total}</span>
+      </button>
+    `;
+
+    const groupsHtml = groupsToRender
+      .map((grp) => {
+        const btns = grp.cities
+          .map((c) => {
+            const cnt = counts[c.city] || 0;
+            const active = state.city === c.city;
+            const distBadge =
+              active && state.districts.size > 0
+                ? `<span class="city-selected-dot num">${state.districts.size}</span>`
+                : `<span class="pill-count num">${cnt}</span>`;
+            return `
+              <button type="button" class="seg-btn city-btn ${active ? "active" : ""}" data-city="${escapeHtml(
+              c.city
+            )}" aria-label="${escapeHtml(c.city)}" title="${escapeHtml(c.city)}（${cnt} 件）">
+                <span>${escapeHtml(c.short)}</span>
+                ${distBadge}
+              </button>
+            `;
+          })
+          .join("");
+        return `
+          <div class="region-group" data-region="${escapeHtml(grp.id)}">
+            <div class="region-group-label">${escapeHtml(grp.label)}</div>
+            <div class="region-city-grid">${btns}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    switcher.innerHTML = `${allBtnHtml}${groupsHtml}`;
+    switcher.querySelectorAll("[data-city]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextCity = btn.dataset.city || "all";
+        applyCitySelection(nextCity, true);
+      });
     });
   }
 
@@ -411,10 +552,47 @@
     const toggleLabel = document.getElementById("toggle-districts-label");
     if (!el) return;
 
-    const visibleBoards =
-      state.city === "all" ? BOARDS : BOARDS.filter((b) => b.city === state.city);
-    const hideSubToggle =
-      state.city !== "all" && visibleBoards.length <= 1 && state.districts.size === 0;
+    if (state.city === "all" && state.districts.size === 0) {
+      if (toggleBtn) toggleBtn.classList.add("hidden");
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+
+    const districtCounts = new Map();
+    for (const it of ITEMS) {
+      if (!matchesBaseFilters(it, { districts: new Set() })) continue;
+      const dList = Array.isArray(it.districts) ? it.districts : [];
+      const seenInItem = new Set();
+      for (const rawD of dList) {
+        const d = String(rawD || "").trim();
+        if (!d || seenInItem.has(d)) continue;
+        seenInItem.add(d);
+        districtCounts.set(d, (districtCounts.get(d) || 0) + 1);
+      }
+    }
+
+    // 保留使用者已勾選但目前受其他條件影響變 0 的項目以便取消，其餘 0 件強制隱藏
+    for (const sel of state.districts) {
+      if (!districtCounts.has(sel)) districtCounts.set(sel, 0);
+    }
+
+    const concrete = [];
+    const unspecified = [];
+    for (const [district, count] of districtCounts.entries()) {
+      if (count <= 0 && !state.districts.has(district)) continue;
+      if (/^全/.test(district)) unspecified.push({ district, count });
+      else concrete.push({ district, count });
+    }
+
+    concrete.sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.district.localeCompare(b.district, "zh-Hant");
+    });
+    unspecified.sort((a, b) => b.count - a.count);
+
+    const entries = [...concrete, ...unspecified];
+    const hideSubToggle = entries.length < 2 && state.districts.size === 0;
     if (toggleBtn) toggleBtn.classList.toggle("hidden", hideSubToggle);
     if (hideSubToggle) {
       el.classList.add("hidden");
@@ -435,22 +613,22 @@
       if (expanded) {
         toggleLabel.textContent = selCount > 0 ? `收合行政區（已選 ${selCount} 區）` : "收合行政區";
       } else {
-        toggleLabel.textContent = selCount > 0 ? `展開行政區細選（已選 ${selCount} 區）` : "展開行政區細選";
+        toggleLabel.textContent =
+          selCount > 0
+            ? `展開行政區細選（已選 ${selCount} 區）`
+            : `展開行政區細選（${entries.length} 區）`;
       }
     }
 
-    const html = visibleBoards.map((b) => {
-      const active = state.districts.has(b.district);
-      const count = ITEMS.filter((it) =>
-        matchesBaseFilters(it, { city: "all", districts: new Set([b.district]) })
-      ).length;
+    const html = entries.map(({ district, count }) => {
+      const active = state.districts.has(district);
+      const label = formatDistrictPillLabel(district);
       const isEmpty = count === 0 && !active;
-      const shortLabel = formatPlaceText(b.short);
       return `
         <button type="button" class="pill-btn ${active ? "active" : ""} ${isEmpty ? "is-empty" : ""}" data-district="${escapeHtml(
-        b.district
-      )}" ${isEmpty ? 'disabled aria-disabled="true"' : ""} title="${escapeHtml(b.city)} ${escapeHtml(b.id)}（${escapeHtml(b.tradeDays)}）">
-          <span>${escapeHtml(shortLabel)}</span>
+        district
+      )}" ${isEmpty ? 'disabled aria-disabled="true"' : ""}>
+          <span>${escapeHtml(label)}</span>
           <span class="pill-count num">${count}</span>
         </button>
       `;
@@ -610,7 +788,7 @@
 
     const spotsText = formatMeetupSpots(item.meetupSpots || [], " ／ ");
     const mrtHtml = (item.mrtStations || [])
-      .map((st) => `<span class="mrt-chip">🚇 ${escapeHtml(st)}</span>`)
+      .map((st) => `<span class="mrt-chip">🚆 ${escapeHtml(formatTransitLabel(st))}</span>`)
       .join("");
 
     const hasMetaRow = mrtHtml || timeHtml || constraintHtml;
@@ -702,7 +880,7 @@
     const primaryPlace = nonMeetupLabel
       ? nonMeetupLabel
       : item.mrtStations && item.mrtStations.length > 0
-      ? `捷運${item.mrtStations[0]}`
+      ? formatTransitLabel(item.mrtStations[0])
       : spotsCompact || districtAlt;
     const compactMetaText = `${primaryPlace} · ${item.condition || "二手"}`;
 
@@ -1739,7 +1917,7 @@
     } else {
       const mrtText =
         item.mrtStations && item.mrtStations.length > 0
-          ? `（近捷運 ${item.mrtStations.join("、")}）`
+          ? `（近 ${item.mrtStations.map(formatTransitLabel).join("、")}）`
           : "";
       const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
       deliveryRowLabel = "詳細面交地點與區域";
@@ -1972,7 +2150,7 @@
 
     const distText =
       state.districts.size > 0
-        ? [...state.districts].join("、")
+        ? [...state.districts].map(formatDistrictPillLabel).join("、")
         : state.city !== "all"
         ? state.city
         : `全台 ${BOARDS.length || 35} 板`;
@@ -2117,11 +2295,12 @@
     if (backdropEl) backdropEl.classList.toggle("hidden", !drawerOpen);
 
     const activeChips = [];
+    if (state.shippingOnly) activeChips.push("全台可寄送／線上");
     if (state.source === "article") activeChips.push("僅獨立文章");
     if (state.source === "pinned_push") activeChips.push("僅置底集中串");
     if (state.districts.size > 0) {
       const distNames = [...state.districts]
-        .map((d) => formatPlaceText(d).replace("區", ""))
+        .map((d) => formatDistrictPillLabel(d).replace("區", ""))
         .join("、");
       activeChips.push(`區域：${distNames}`);
     } else if (state.city !== "all") {
@@ -2130,6 +2309,7 @@
     if (state.category !== "全部") activeChips.push(`分類：${state.category}`);
 
     const activeCount =
+      (state.shippingOnly ? 1 : 0) +
       (state.source !== "all" ? 1 : 0) +
       (state.districts.size > 0 ? state.districts.size : state.city !== "all" ? 1 : 0) +
       (state.category !== "全部" ? 1 : 0);
@@ -2153,6 +2333,7 @@
     renderIntentCounts();
     renderDistrictPills();
     renderCategoryPills();
+    syncShippingCardUI();
     renderFilterCollapseUI();
     renderItems();
   }
@@ -2185,10 +2366,12 @@
     state.source = "all";
     state.city = PAGE_CFG.defaultCity || "all";
     state.districts.clear();
+    state.districtsExpanded = false;
     state.category = PAGE_CFG.defaultCategory || "全部";
     state.activeOnly = true;
     state.shippingOnly = false;
     state.hideReseller = true;
+    savePreferredCity("all");
     resetToFirstPage();
 
     if (searchInput) searchInput.value = "";
@@ -2198,6 +2381,7 @@
     if (shipChk) shipChk.checked = false;
     const resellerChk = document.getElementById("filter-hide-reseller");
     if (resellerChk) resellerChk.checked = true;
+    syncShippingCardUI();
 
     document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.intent === state.intent);
@@ -2211,20 +2395,38 @@
 
   async function refreshLiveData() {
     if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return false;
-    try {
-      const dataUrl = PAGE_CFG.dataPath || "/ptt/data/market.json";
-      const res = await fetch(dataUrl, { cache: "no-cache" });
-      if (!res.ok) return false;
-      const fresh = await res.json();
-      if (fresh && Array.isArray(fresh.ITEMS) && fresh.ITEMS.length > 0) {
-        applyMarketData(fresh);
-        updateHeaderStats();
-        return true;
+    const primaryUrl = PAGE_CFG.dataPath || "/ptt/data/market.json";
+    const candidates = primaryUrl === "/ptt/data/market.json"
+      ? [primaryUrl]
+      : [primaryUrl, "/ptt/data/market.json"];
+    for (const dataUrl of candidates) {
+      try {
+        const res = await fetch(dataUrl, { cache: "no-cache" });
+        if (!res.ok) continue;
+        const fresh = await res.json();
+        if (fresh && Array.isArray(fresh.ITEMS) && fresh.ITEMS.length > 0) {
+          applyMarketData(fresh);
+          updateHeaderStats();
+          return true;
+        }
+      } catch (_) {
+        // try next fallback URL
       }
-    } catch (_) {
-      // 若網路中斷或離線開啟，維持已載入或 SSR 內容
     }
     return false;
+  }
+
+  function applySavedCityPreferenceIfEligible() {
+    if (PAGE_CFG.defaultCity || hasUrlLocationParam || state.city !== "all") return;
+    try {
+      const savedCity = localStorage.getItem(LAST_CITY_STORAGE_KEY);
+      if (!savedCity) return;
+      const known = getKnownCities();
+      const { counts } = getCityTotalCounts();
+      if (known.includes(savedCity) && (counts[savedCity] || 0) > 0) {
+        state.city = savedCity;
+      }
+    } catch (_) {}
   }
 
   async function init() {
@@ -2287,15 +2489,18 @@
       }
     }
 
-    // 解析 URL 查詢參數（供 SEO 分類與縣市靜態連結直接帶入篩選）
+    // 解析 URL 查詢參數（供 SEO 分類與縣市靜態連結直接帶入篩選；優先權高於預設縣市與 localStorage）
     const params = new URLSearchParams(window.location.search);
     const paramCity = params.get("city");
     if (paramCity && knownCities.includes(paramCity)) {
       state.city = paramCity;
+      initialUrlCity = paramCity;
+      hasUrlLocationParam = true;
     }
     const paramDistrict = params.get("district");
     if (paramDistrict && paramDistrict.trim()) {
       state.districts.add(paramDistrict.trim());
+      hasUrlLocationParam = true;
     }
     const paramCategory = params.get("category");
     if (paramCategory && CATEGORIES.includes(paramCategory)) {
@@ -2397,8 +2602,19 @@
 
     document.getElementById("filter-shipping")?.addEventListener("change", (e) => {
       state.shippingOnly = e.target.checked;
+      let autoClearedCity = false;
+      if (state.shippingOnly && (state.city !== "all" || state.districts.size > 0)) {
+        state.city = "all";
+        state.districts.clear();
+        state.districtsExpanded = false;
+        autoClearedCity = true;
+      }
+      syncShippingCardUI();
       resetToFirstPage();
       renderAll();
+      if (autoClearedCity) {
+        showToast("已切換為全台範圍，顯示可寄送／線上物件");
+      }
     });
 
     document.getElementById("filter-hide-reseller")?.addEventListener("change", (e) => {
@@ -2429,27 +2645,6 @@
         userChoseView = true;
         state.view = btn.dataset.view;
         renderItems();
-      });
-    });
-
-    document.querySelectorAll("#city-switcher .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextCity = btn.dataset.city || "all";
-        state.city = nextCity;
-        if (nextCity !== "all") {
-          const cityDistricts = new Set(
-            BOARDS.filter((b) => b.city === nextCity).map((b) => b.district)
-          );
-          if (state.districts.size > 0) {
-            const hasInCity = Array.from(state.districts).some((d) => cityDistricts.has(d));
-            if (!hasInCity) state.districts.clear();
-          }
-          if (cityDistricts.size <= 1) {
-            state.districtsExpanded = false;
-          }
-        }
-        resetToFirstPage();
-        renderAll();
       });
     });
 
@@ -2565,14 +2760,18 @@
     }
 
     if (ITEMS.length > 0) {
+      applySavedCityPreferenceIfEligible();
       renderAll();
     } else {
       const loaded = await refreshLiveData();
       if (loaded || ITEMS.length > 0) {
+        applySavedCityPreferenceIfEligible();
         renderAll();
       } else {
+        renderCityTabs();
         renderDistrictPills();
         renderCategoryPills();
+        syncShippingCardUI();
         renderFilterCollapseUI();
       }
     }

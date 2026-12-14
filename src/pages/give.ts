@@ -3,8 +3,11 @@ import { renderPttLayout } from "../shell/layout";
 import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
+  buildClientRegionGroups,
   formatMarketSyncDisplay,
+  getActiveCitiesFromBoards,
   getActiveMarketItems,
+  renderActiveCityLinksHtml,
   renderMarketModalAndToast,
   renderMarketSearchHtml,
   renderMarketSidebar,
@@ -17,6 +20,8 @@ import {
 export function renderGiveMainPage(payload: MarketPayload): string {
   const giveItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "free");
   const syncDisplay = formatMarketSyncDisplay(payload);
+  const boards = payload.BOARDS || [];
+  const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
     giveItems.length > 0
@@ -24,7 +29,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
           .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取全台 7 縣市 35 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 7} 縣市 ${boards.length || 35} 個地方板。</p></div>`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -62,7 +67,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄北北基桃、台中、台南、高雄共 35 個地方板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 7} 縣市共 ${boards.length || 35} 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${giveItems.length}</strong> 件待贈出</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -71,7 +76,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
       </div>`;
 
   const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar("give")}
+${renderMarketSidebar("give", "all", payload)}
 
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="排序與顯示設定">
@@ -127,13 +132,7 @@ ${renderPaginationBarHtml()}
       <div class="seo-links-block">
         <h3>依縣市與熱門贈物分類瀏覽</h3>
         <div class="seo-chip-links">
-          <a href="/ptt/give/taipei/">台北市免費贈送</a>
-          <a href="/ptt/give/new-taipei/">新北市免費贈送</a>
-          <a href="/ptt/give/keelung/">基隆市免費贈送</a>
-          <a href="/ptt/give/taoyuan/">桃園市免費贈送</a>
-          <a href="/ptt/give/taichung/">台中市免費贈送</a>
-          <a href="/ptt/give/tainan/">台南市免費贈送</a>
-          <a href="/ptt/give/kaohsiung/">高雄市免費贈送</a>
+          ${renderActiveCityLinksHtml("give", activeCities)}
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
           <a href="/ptt/trade/swap/">以物易物</a>
@@ -143,20 +142,25 @@ ${renderPaginationBarHtml()}
     </div>
   </section>`;
 
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = { scope: "give", dataPath: "/ptt/data/market.json" };</script>
+  const pageCfg = {
+    scope: "give",
+    dataPath: "/ptt/data/give.json",
+    regionGroups: buildClientRegionGroups(),
+  };
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg)};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
     title: "PTT 免費贈送列表｜地方板即時贈物｜TW Data Radar",
     description:
-      "跨板彙整 PTT 各地方板的免費贈送文章與置底推文，支援行政區複選、捷運站搜尋、物品分類與自取條件篩選。",
+      "跨板彙整 PTT 各地方板的免費贈送文章與置底推文，支援行政區複選、車站搜尋、物品分類與自取條件篩選。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/give/`,
     jsonLd,
     activeNav: "give",
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      "搜尋贈物、捷運站或作者...",
-      "搜尋贈物、捷運站或作者"
+      "搜尋贈物、車站或作者...",
+      "搜尋贈物、車站或作者"
     ),
     breadcrumbs: [
       { name: "首頁", href: "/" },

@@ -1,6 +1,31 @@
 import { ASSET_VER, SITE_ORIGIN, escapeHtml } from "../lib/r2";
 import { renderPttLayout } from "../shell/layout";
-import type { BoardInfo, MarketItem, MarketPayload, MarketPost } from "../types";
+import type {
+  BoardInfo,
+  ClientRegionGroup,
+  MarketItem,
+  MarketPayload,
+  MarketPost,
+} from "../types";
+
+export interface RegionGroupDef {
+  id: string;
+  label: string;
+  cities: readonly string[];
+}
+
+export interface CityMetaDef {
+  city: string;
+  slug: string;
+  short: string;
+  regionId: string;
+  tradeTitle: string;
+  giveTitle: string;
+  tradeSummary: string;
+  giveSummary: string;
+  tradeIntro: string;
+  giveIntro: string;
+}
 
 export interface MarketSeoPageConfig {
   slug: string;
@@ -19,25 +44,296 @@ export interface MarketSeoPageConfig {
   filter: (it: MarketItem) => boolean;
 }
 
-export const CITY_ORDER = [
-  "台北市",
-  "新北市",
-  "基隆市",
-  "桃園市",
-  "台中市",
-  "台南市",
-  "高雄市",
+export const REGION_GROUPS: readonly RegionGroupDef[] = [
+  { id: "north-core", label: "北北基", cities: ["台北市", "新北市", "基隆市"] },
+  { id: "taozhumiao", label: "桃竹苗", cities: ["桃園市", "新竹地區", "苗栗縣"] },
+  { id: "central", label: "中彰投", cities: ["台中市", "彰化縣", "南投縣"] },
+  { id: "yunjianan", label: "雲嘉南", cities: ["雲林縣", "嘉義地區", "台南市"] },
+  { id: "gaoping", label: "高屏", cities: ["高雄市", "屏東縣"] },
+  { id: "east-islands", label: "宜花東離島", cities: ["宜蘭縣", "花蓮縣", "台東縣", "澎湖縣"] },
 ] as const;
 
-export const CITY_SHORT: Record<string, string> = {
-  台北市: "台北",
-  新北市: "新北",
-  基隆市: "基隆",
-  桃園市: "桃園",
-  台中市: "台中",
-  台南市: "台南",
-  高雄市: "高雄",
-};
+export const CITY_META: readonly CityMetaDef[] = [
+  {
+    city: "台北市",
+    slug: "taipei",
+    short: "台北",
+    regionId: "north-core",
+    tradeTitle: "台北市二手交易｜PTT 台北 13 板買賣換物｜TW Data Radar",
+    giveTitle: "台北市免費贈送｜PTT 台北 13 板即時贈物｜TW Data Radar",
+    tradeSummary: "集中收錄台北 13 個地方板二手買賣與以物易物，支援捷運站與行政區快篩。",
+    giveSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
+    tradeIntro:
+      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售與以物易物物件，自動拆解一文多賣並過濾多板商業帳號。",
+    giveIntro:
+      "跨板追蹤 PTT 台北市 13 個地方板的免費贈送文章與置底集中串推文，自動過濾已贈出貼文並標示面交路名、鄰近捷運站與自取注意事項。",
+  },
+  {
+    city: "新北市",
+    slug: "new-taipei",
+    short: "新北",
+    regionId: "north-core",
+    tradeTitle: "新北市二手交易｜PTT 新北 16 板買賣換物｜TW Data Radar",
+    giveTitle: "新北市免費贈送｜PTT 新北 16 板即時贈物｜TW Data Radar",
+    tradeSummary: "收錄板橋雙和新店淡水林口汐止等新北 16 板二手買賣與置底推文，快速篩選。",
+    giveSummary: "追蹤板橋雙和新店三重蘆洲淡水等新北 16 板免費贈送，快速找生活圈自取物。",
+    tradeIntro:
+      "集中收錄 PTT 新北市 16 個地方板（板橋、雙和、新店、新莊、三重蘆洲、淡水、林口、汐止、土城、三峽、樹林、泰山、五股八里、東北角、北海岸與深石坪）的二手買賣與置底集中串推文，支援捷運站與行政區快篩。",
+    giveIntro:
+      "跨板追蹤 PTT 新北市 16 個地方板的免費贈物文章與置底推文，涵蓋板橋、雙和、新店、新莊、三重蘆洲、淡水、汐止、林口與東北角／北海岸，快速找尋生活圈免費自取物。",
+  },
+  {
+    city: "基隆市",
+    slug: "keelung",
+    short: "基隆",
+    regionId: "north-core",
+    tradeTitle: "基隆市二手交易｜PTT 基隆板買賣換物｜TW Data Radar",
+    giveTitle: "基隆市免費贈送｜PTT 基隆板即時贈物｜TW Data Radar",
+    tradeSummary: "集中收錄 PTT 基隆板二手買賣與換物貼文，支援金額排序與行政區細篩。",
+    giveSummary: "追蹤 PTT 基隆板免費贈送貼文，自動排除已贈出並整理自取與可寄送條件。",
+    tradeIntro:
+      "集中收錄 PTT 基隆板（Keelung）的二手出售與以物易物貼文，自動拆解一文多賣並標註七堵、仁愛、中正等行政區與台鐵站點。",
+    giveIntro:
+      "即時追蹤 PTT 基隆板（Keelung）的免費贈送文章，自動排除已贈出物件並遮蔽個人電話與 LINE ID，協助快速查詢基隆在地免費自取與可寄送好物。",
+  },
+  {
+    city: "桃園市",
+    slug: "taoyuan",
+    short: "桃園",
+    regionId: "taozhumiao",
+    tradeTitle: "桃園市二手交易｜PTT 桃園中壢買賣｜TW Data Radar",
+    giveTitle: "桃園市免費贈送｜PTT 桃園中壢贈物｜TW Data Radar",
+    tradeSummary: "同步收錄桃園板與中壢板獨立文章與置底交易推文，支援機捷台鐵站與分區快篩。",
+    giveSummary: "追蹤桃園板與中壢板免費贈送與置底推文，支援機場捷運站與行政區快篩。",
+    tradeIntro:
+      "同步彙整 PTT 桃園板（Taoyuan，含週末買賣文與置底交易區）及中壢板（ChungLi，含票券轉讓與置底推文）之二手出售與以物易物物件，支援機場捷運、台鐵站搜尋與行政區切換。",
+    giveIntro:
+      "同步彙整 PTT 桃園板（Taoyuan）與中壢板（ChungLi）的免費贈送文章與置底推文，自動排除已贈出狀態並標註面交地點與機捷站。",
+  },
+  {
+    city: "新竹地區",
+    slug: "hsinchu",
+    short: "新竹",
+    regionId: "taozhumiao",
+    tradeTitle: "新竹二手交易｜PTT 新竹竹北買賣換物｜TW Data Radar",
+    giveTitle: "新竹免費贈送｜PTT 新竹地方板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整新竹市與竹北等新竹縣鄉鎮二手買賣與以物易物，支援行政區與台鐵高鐵快篩。",
+    giveSummary: "追蹤 PTT 新竹地方板免費贈送貼文，自動排除已贈出並標註竹科與市區面交地點。",
+    tradeIntro:
+      "彙整 PTT 新竹地方板（Hsinchu）之二手出售、以物易物與置底交易推文，自動辨識東區、北區、竹北市等行政區與台鐵／高鐵新竹站點。",
+    giveIntro:
+      "即時追蹤 PTT 新竹地方板（Hsinchu）免費贈送與自取貼文，自動過濾已贈出並標示竹科、市區與竹北交界面交資訊。",
+  },
+  {
+    city: "苗栗縣",
+    slug: "miaoli",
+    short: "苗栗",
+    regionId: "taozhumiao",
+    tradeTitle: "苗栗縣二手交易｜PTT 苗栗板買賣換物｜TW Data Radar",
+    giveTitle: "苗栗縣免費贈送｜PTT 苗栗板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 苗栗板二手買賣與換物貼文，標註苗栗市、頭份、竹南等鄉鎮市。",
+    giveSummary: "追蹤 PTT 苗栗板免費贈送貼文，自動排除已贈出並標註面交地點與可寄送條件。",
+    tradeIntro:
+      "集中整理 PTT 苗栗板（Miaoli）二手出售與以物易物資訊，自動萃取苗栗市、頭份、竹南等鄉鎮市區與車站地標。",
+    giveIntro:
+      "即時追蹤 PTT 苗栗板（Miaoli）免費贈送物件，整理頭份、竹南、苗栗市面交自取與寄送條件。",
+  },
+  {
+    city: "台中市",
+    slug: "taichung",
+    short: "台中",
+    regionId: "central",
+    tradeTitle: "台中市二手交易｜PTT 台中板買賣換物｜TW Data Radar",
+    giveTitle: "台中市免費贈送｜PTT 台中板即時贈物｜TW Data Radar",
+    tradeSummary: "收錄台中板交易、商業與置底交易推文，自動拆解多品項並標示台中行政區與捷運站。",
+    giveSummary: "追蹤 PTT 台中板免費贈物與置底推文，自動拆單並整理台中各區自取資訊。",
+    tradeIntro:
+      "集中收錄 PTT 台中板（TaichungBun）之交易、個人商業出清、交換文與置底交易推文，自動拆解一文多賣並正規化西屯、北屯、南屯等行政區與中捷／台鐵／高鐵站點。",
+    giveIntro:
+      "即時追蹤 PTT 台中板（TaichungBun）的免費贈送文章與置底推文，自動排除已贈出並整理中捷站點、行政區面交地標與搬運限制。",
+  },
+  {
+    city: "彰化縣",
+    slug: "changhua",
+    short: "彰化",
+    regionId: "central",
+    tradeTitle: "彰化縣二手交易｜PTT 彰化板買賣換物｜TW Data Radar",
+    giveTitle: "彰化縣免費贈送｜PTT 彰化板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 彰化板二手買賣與換物貼文，標註彰化市、員林、鹿港等鄉鎮市。",
+    giveSummary: "追蹤 PTT 彰化板免費贈送物件，自動排除已贈出並整理面交與可寄送資訊。",
+    tradeIntro:
+      "集中收錄 PTT 彰化板（ChangHua）之二手買賣與換物貼文，支援彰化市、員林市等行政區與車站面交篩選。",
+    giveIntro:
+      "即時追蹤 PTT 彰化板（ChangHua）免費贈送與自取貼文，排除已贈出狀態並協助快速查詢在地贈物。",
+  },
+  {
+    city: "南投縣",
+    slug: "nantou",
+    short: "南投",
+    regionId: "central",
+    tradeTitle: "南投縣二手交易｜PTT 南投板買賣換物｜TW Data Radar",
+    giveTitle: "南投縣免費贈送｜PTT 南投板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 南投板二手買賣與換物貼文，標註草屯、埔里、南投市等鄉鎮市。",
+    giveSummary: "追蹤 PTT 南投板免費贈送貼文，自動排除已贈出並標示自取或可寄送條件。",
+    tradeIntro:
+      "集中整理 PTT 南投板（Nantou）二手交易與以物易物資訊，自動正規化南投市、草屯、埔里等鄉鎮面交地點。",
+    giveIntro:
+      "即時整理 PTT 南投板（Nantou）免費贈送貼文，方便南投各地板友查詢可自取或可寄送物件。",
+  },
+  {
+    city: "雲林縣",
+    slug: "yunlin",
+    short: "雲林",
+    regionId: "yunjianan",
+    tradeTitle: "雲林縣二手交易｜PTT 雲林板買賣換物｜TW Data Radar",
+    giveTitle: "雲林縣免費贈送｜PTT 雲林板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 雲林板二手買賣與換物貼文，標註斗六、虎尾、西螺等鄉鎮市與高鐵站。",
+    giveSummary: "追蹤 PTT 雲林板免費贈送貼文，自動排除已贈出並整理斗六、虎尾等地自取條件。",
+    tradeIntro:
+      "集中收錄 PTT 雲林板（Yunlin）之二手買賣與換物貼文，支援斗六、虎尾等鄉鎮與高鐵／台鐵車站查詢。",
+    giveIntro:
+      "即時追蹤 PTT 雲林板（Yunlin）免費贈送資訊，協助快速找尋雲林各鄉鎮市區免費自取與寄送好物。",
+  },
+  {
+    city: "嘉義地區",
+    slug: "chiayi",
+    short: "嘉義",
+    regionId: "yunjianan",
+    tradeTitle: "嘉義二手交易｜PTT 嘉義板買賣換物｜TW Data Radar",
+    giveTitle: "嘉義免費贈送｜PTT 嘉義板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 嘉義板二手買賣與換物貼文，標註嘉義東西區、民雄與高鐵嘉義站。",
+    giveSummary: "追蹤 PTT 嘉義板免費贈送貼文，自動排除已贈出並標註市區與鄰近鄉鎮自取點。",
+    tradeIntro:
+      "集中整理 PTT 嘉義地方板（Chiayi）二手出售與換物資訊，涵蓋嘉義市東區、西區及太保、民雄等鄉鎮市面交地標。",
+    giveIntro:
+      "即時追蹤 PTT 嘉義地方板（Chiayi）免費贈送物件，自動排除已送出並整理面交地點與寄送條件。",
+  },
+  {
+    city: "台南市",
+    slug: "tainan",
+    short: "台南",
+    regionId: "yunjianan",
+    tradeTitle: "台南市二手交易｜PTT 台南板買賣換物｜TW Data Radar",
+    giveTitle: "台南市免費贈送｜PTT 台南板即時贈物｜TW Data Radar",
+    tradeSummary: "收錄台南板一般交易文、3C 與票券雙置底集中串推文，支援行政區與車站查詢。",
+    giveSummary: "追蹤 PTT 台南板免費贈物與贈票資訊，自動排除已送出並標註台南行政區。",
+    tradeIntro:
+      "集中收錄 PTT 台南板（Tainan）的一般交易文，並同步解析「3C 與周邊」及「票券、卡片類」兩條置底集中串推文，自動拆解多品項並正規化永康、東區等行政區與車站地標。",
+    giveIntro:
+      "即時彙整 PTT 台南板（Tainan）的免費贈物與贈票文章，自動過濾已送出貼文並標記行政區與可寄送條件，點選原文即可站內信聯繫。",
+  },
+  {
+    city: "高雄市",
+    slug: "kaohsiung",
+    short: "高雄",
+    regionId: "gaoping",
+    tradeTitle: "高雄市二手交易｜PTT 高雄板買賣換物｜TW Data Radar",
+    giveTitle: "高雄市免費贈送｜PTT 高雄板即時贈物｜TW Data Radar",
+    tradeSummary: "收錄高雄板置底交易區買賣推文與以物易物文章，支援高捷輕軌站與行政區查詢。",
+    giveSummary: "追蹤 PTT 高雄板免費贈物貼文，自動排除已贈出並標示高捷輕軌站與行政區。",
+    tradeIntro:
+      "集中收錄 PTT 高雄板（Kaohsiung）的置底交易區買賣推文，以及板面上的以物易物、票券轉讓貼文，清楚標示高雄捷運與輕軌站點及各行政區面交地標。",
+    giveIntro:
+      "即時彙整 PTT 高雄板（Kaohsiung）的免費贈送文章與置底推文，自動過濾已贈出與洽中狀態，並清楚標示高雄捷運與輕軌站點及各行政區自取資訊。",
+  },
+  {
+    city: "屏東縣",
+    slug: "pingtung",
+    short: "屏東",
+    regionId: "gaoping",
+    tradeTitle: "屏東縣二手交易｜PTT 屏東板買賣換物｜TW Data Radar",
+    giveTitle: "屏東縣免費贈送｜PTT 屏東板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 屏東板二手買賣與換物貼文，標註屏東市、潮州、東港等鄉鎮與車站。",
+    giveSummary: "追蹤 PTT 屏東板免費贈送貼文，自動排除已贈出並標示自取地點與寄送條件。",
+    tradeIntro:
+      "集中收錄 PTT 屏東板（PingTung）二手出售與換物資訊，自動辨識屏東市、潮州、東港等鄉鎮與台鐵車站面交地標。",
+    giveIntro:
+      "即時整理 PTT 屏東板（PingTung）免費贈送物件，協助查詢屏東各地免費自取與可寄送物品。",
+  },
+  {
+    city: "宜蘭縣",
+    slug: "yilan",
+    short: "宜蘭",
+    regionId: "east-islands",
+    tradeTitle: "宜蘭縣二手交易｜PTT 宜蘭板買賣換物｜TW Data Radar",
+    giveTitle: "宜蘭縣免費贈送｜PTT 宜蘭板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 宜蘭板二手買賣與換物貼文，標註宜蘭市、羅東、礁溪等鄉鎮與車站。",
+    giveSummary: "追蹤 PTT 宜蘭板免費贈送貼文，自動排除已贈出並標示宜蘭各地面交條件。",
+    tradeIntro:
+      "集中收錄 PTT 宜蘭板（I-Lan）之二手買賣與換物資訊，支援宜蘭市、羅東鎮等行政區與台鐵站點篩選。",
+    giveIntro:
+      "即時追蹤 PTT 宜蘭板（I-Lan）免費贈送與自取貼文，自動排除已贈出並提供清楚面交地點指引。",
+  },
+  {
+    city: "花蓮縣",
+    slug: "hualien",
+    short: "花蓮",
+    regionId: "east-islands",
+    tradeTitle: "花蓮縣二手交易｜PTT 花蓮板買賣換物｜TW Data Radar",
+    giveTitle: "花蓮縣免費贈送｜PTT 花蓮板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 花蓮板二手買賣與換物貼文，標註花蓮市、吉安與車站面交資訊。",
+    giveSummary: "追蹤 PTT 花蓮板免費贈送貼文，自動排除已贈出並整理市區自取與可寄送條件。",
+    tradeIntro:
+      "集中整理 PTT 花蓮板（Hualien）二手出售與換物貼文，自動萃取花蓮市、吉安鄉與車站面交地標。",
+    giveIntro:
+      "即時追蹤 PTT 花蓮板（Hualien）免費贈送物件，自動排除已送出並整理面交與可寄送資訊。",
+  },
+  {
+    city: "台東縣",
+    slug: "taitung",
+    short: "台東",
+    regionId: "east-islands",
+    tradeTitle: "台東縣二手交易｜PTT 台東板買賣換物｜TW Data Radar",
+    giveTitle: "台東縣免費贈送｜PTT 台東板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 台東板二手買賣與換物貼文，標註台東市與各地面交／可寄送資訊。",
+    giveSummary: "追蹤 PTT 台東板免費贈送貼文，自動排除已贈出並標示台東在地自取點。",
+    tradeIntro:
+      "集中收錄 PTT 台東板（Taitung）二手出售與以物易物資訊，支援台東市及各鄉鎮市區查詢與金額排序。",
+    giveIntro:
+      "即時追蹤 PTT 台東板（Taitung）免費贈送貼文，自動排除已送出並標示可面交或可寄送條件。",
+  },
+  {
+    city: "澎湖縣",
+    slug: "penghu",
+    short: "澎湖",
+    regionId: "east-islands",
+    tradeTitle: "澎湖縣二手交易｜PTT 澎湖板買賣換物｜TW Data Radar",
+    giveTitle: "澎湖縣免費贈送｜PTT 澎湖板即時贈物｜TW Data Radar",
+    tradeSummary: "彙整 PTT 澎湖板二手買賣與換物貼文，標註馬公與湖西等地自取與寄送資訊。",
+    giveSummary: "追蹤 PTT 澎湖板免費贈送貼文，自動排除已贈出並標示馬公面交地點。",
+    tradeIntro:
+      "集中收錄 PTT 澎湖板（PH-sea）二手買賣與換物貼文，協助快速搜尋馬公、湖西等鄉市面交與離島寄送物件。",
+    giveIntro:
+      "即時追蹤 PTT 澎湖板（PH-sea）免費贈送物件，自動過濾已贈出狀態並整理澎湖在地自取資訊。",
+  },
+] as const;
+
+export const CITY_ORDER = REGION_GROUPS.flatMap((g) => g.cities);
+export const CITY_META_BY_CITY: Record<string, CityMetaDef> = Object.fromEntries(
+  CITY_META.map((c) => [c.city, c])
+);
+export const CITY_SHORT: Record<string, string> = Object.fromEntries(
+  CITY_META.map((c) => [c.city, c.short])
+);
+
+export function buildClientRegionGroups(): ClientRegionGroup[] {
+  return REGION_GROUPS.map((g) => ({
+    id: g.id,
+    label: g.label,
+    cities: g.cities.map((c) => ({
+      city: c,
+      short: CITY_SHORT[c] || c,
+    })),
+  }));
+}
+
+export function getActiveCitiesFromBoards(boards: BoardInfo[] | undefined | null): Set<string> {
+  const set = new Set<string>();
+  for (const b of boards || []) {
+    if (b && b.city) set.add(b.city);
+  }
+  return set;
+}
 
 const INTENT_META: Record<string, { label: string; cls: string }> = {
   free: { label: "免費贈送", cls: "intent-free" },
@@ -45,133 +341,7 @@ const INTENT_META: Record<string, { label: string; cls: string }> = {
   swap: { label: "以物易物", cls: "intent-swap" },
 };
 
-export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
-  {
-    slug: "trade/taipei",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "台北市二手交易",
-    title: "台北市二手交易｜PTT 台北 13 板買賣換物｜TW Data Radar",
-    h1: "台北市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "集中收錄台北 13 個地方板二手買賣與以物易物，支援捷運站與行政區快篩。",
-    intro:
-      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售與以物易物物件，自動拆解一文多賣並過濾多板商業帳號。",
-    defaultCity: "台北市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台北市"),
-  },
-  {
-    slug: "trade/new-taipei",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "新北市二手交易",
-    title: "新北市二手交易｜PTT 新北 16 板買賣換物｜TW Data Radar",
-    h1: "新北市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "收錄板橋雙和新店淡水林口汐止等新北 16 板二手買賣與置底推文，快速篩選。",
-    intro:
-      "集中收錄 PTT 新北市 16 個地方板（板橋、雙和、新店、新莊、三重蘆洲、淡水、林口、汐止、土城、三峽、樹林、泰山、五股八里、東北角、北海岸與深石坪）的二手買賣與置底集中串推文，支援捷運站與行政區快篩。",
-    defaultCity: "新北市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("新北市"),
-  },
-  {
-    slug: "trade/keelung",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "基隆市二手交易",
-    title: "基隆市二手交易｜PTT 基隆板買賣換物｜TW Data Radar",
-    h1: "基隆市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "集中收錄 PTT 基隆板二手買賣與換物貼文，支援金額排序與區域關鍵字搜尋。",
-    intro:
-      "集中收錄 PTT 基隆板（Keelung）的二手出售與以物易物貼文，自動拆解一文多賣並遮蔽電話與 LINE ID，協助快速查詢基隆各區面交與寄送物件。",
-    defaultCity: "基隆市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("基隆市"),
-  },
-  {
-    slug: "trade/taoyuan",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "桃園市二手交易",
-    title: "桃園市二手交易｜PTT 桃園中壢買賣｜TW Data Radar",
-    h1: "桃園市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "同步收錄桃園板與中壢板獨立文章與置底交易推文，支援機捷站與分區快篩。",
-    intro:
-      "同步彙整 PTT 桃園板（Taoyuan，含週末買賣文與置底交易區）及中壢板（ChungLi，含票券轉讓與置底推文）之二手出售與以物易物物件，支援機場捷運站搜尋與行政區切換。",
-    defaultCity: "桃園市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("桃園市"),
-  },
-  {
-    slug: "trade/taichung",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "台中市二手交易",
-    title: "台中市二手交易｜PTT 台中板買賣換物｜TW Data Radar",
-    h1: "台中市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "收錄台中板交易、商業與置底交易推文，自動拆解多品項並標示台中行政區與捷運站。",
-    intro:
-      "集中收錄 PTT 台中板（TaichungBun）之交易、個人商業出清、交換文與置底交易推文，自動拆解一文多賣並標註西屯、北屯、南屯等行政區與中捷站點。",
-    defaultCity: "台中市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台中市"),
-  },
-  {
-    slug: "trade/tainan",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "台南市二手交易",
-    title: "台南市二手交易｜PTT 台南板買賣換物｜TW Data Radar",
-    h1: "台南市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "收錄台南板一般交易文、3C 與票券雙置底集中串推文，支援金額排序與區域搜尋。",
-    intro:
-      "集中收錄 PTT 台南板（Tainan）的一般交易文，並同步解析「3C 與周邊」及「票券、卡片類」兩條置底集中串推文，自動拆解多品項並整理台南各區面交與寄送資訊。",
-    defaultCity: "台南市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台南市"),
-  },
-  {
-    slug: "trade/kaohsiung",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "高雄市二手交易",
-    title: "高雄市二手交易｜PTT 高雄板買賣換物｜TW Data Radar",
-    h1: "高雄市 PTT 二手交易與以物易物即時彙整",
-    metaSummary: "收錄高雄板置底交易區買賣推文與以物易物文章，支援高捷站點與行政區查詢。",
-    intro:
-      "集中收錄 PTT 高雄板（Kaohsiung）的置底交易區買賣推文，以及板面上的以物易物、票券轉讓貼文，清楚標示高雄捷運站與各區面交地標。",
-    defaultCity: "高雄市",
-    includeCityRules: true,
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("高雄市"),
-  },
+const CATEGORY_SEO_PAGES: MarketSeoPageConfig[] = [
   {
     slug: "trade/swap",
     scope: "trade",
@@ -180,9 +350,9 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     shortName: "以物易物",
     title: "PTT 地方板以物易物｜換飲料與生活用品｜TW Data Radar",
     h1: "PTT 地方板以物易物（換飲料／衛生紙／生活用品）",
-    metaSummary: "跨板整理地方板換飲料、衛生紙與生活用品交換貼文，標示面交捷運站。",
+    metaSummary: "跨板整理地方板換飲料、衛生紙與生活用品交換貼文，標示面交車站與區域。",
     intro:
-      "跨板整理各縣市地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近捷運站。",
+      "跨板整理各縣市地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近大眾運輸站點。",
     defaultIntent: "swap",
     filter: (it) => it.intent === "swap",
   },
@@ -226,130 +396,52 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
     h1: "PTT 地方板二手 3C／影音商品買賣列表",
     metaSummary: "集中收錄地方板二手電腦周邊、螢幕、耳機與手機配件，支援金額排序查詢。",
     intro:
-      "集中整理 PTT 各地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與捷運站面交查詢。",
+      "集中整理 PTT 各地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與車站面交查詢。",
     defaultCategory: "3C/影音",
     filter: (it) =>
       (it.intent === "sell" || it.intent === "swap") && it.category === "3C/影音",
   },
-  {
-    slug: "give/taipei",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "台北市免費贈送",
-    title: "台北市免費贈送｜PTT 台北 13 板即時贈物｜TW Data Radar",
-    h1: "台北市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
-    intro:
-      "跨板追蹤 PTT 台北市 13 個地方板的免費贈送文章與置底集中串推文，自動過濾已贈出貼文並標示面交路名、鄰近捷運站與自取注意事項。",
-    defaultCity: "台北市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台北市"),
-  },
-  {
-    slug: "give/new-taipei",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "新北市免費贈送",
-    title: "新北市免費贈送｜PTT 新北 16 板即時贈物｜TW Data Radar",
-    h1: "新北市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤板橋雙和新店三重蘆洲淡水等新北 16 板免費贈送，快速找生活圈自取物。",
-    intro:
-      "跨板追蹤 PTT 新北市 16 個地方板的免費贈物文章與置底推文，涵蓋板橋、雙和、新店、新莊、三重蘆洲、淡水、汐止、林口與東北角／北海岸，快速找尋生活圈免費自取物。",
-    defaultCity: "新北市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("新北市"),
-  },
-  {
-    slug: "give/keelung",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "基隆市免費贈送",
-    title: "基隆市免費贈送｜PTT 基隆板即時贈物｜TW Data Radar",
-    h1: "基隆市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤 PTT 基隆板免費贈送貼文，自動排除已贈出並整理自取與可寄送條件。",
-    intro:
-      "即時追蹤 PTT 基隆板（Keelung）的免費贈送文章，自動排除已贈出物件並遮蔽個人電話與 LINE ID，協助快速查詢基隆在地免費自取與可寄送好物。",
-    defaultCity: "基隆市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("基隆市"),
-  },
-  {
-    slug: "give/taoyuan",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "桃園市免費贈送",
-    title: "桃園市免費贈送｜PTT 桃園中壢贈物｜TW Data Radar",
-    h1: "桃園市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤桃園板與中壢板免費贈送與置底推文，支援機場捷運站與行政區快篩。",
-    intro:
-      "同步彙整 PTT 桃園板（Taoyuan）與中壢板（ChungLi）的免費贈送文章與置底推文，自動排除已贈出狀態並標註面交地點與機捷站。",
-    defaultCity: "桃園市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("桃園市"),
-  },
-  {
-    slug: "give/taichung",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "台中市免費贈送",
-    title: "台中市免費贈送｜PTT 台中板即時贈物｜TW Data Radar",
-    h1: "台中市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤 PTT 台中板免費贈物與置底推文，自動拆單並整理台中各區自取資訊。",
-    intro:
-      "即時追蹤 PTT 台中板（TaichungBun）的免費贈送文章與置底推文，自動排除已贈出並整理中捷站點、行政區面交地標與搬運限制。",
-    defaultCity: "台中市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台中市"),
-  },
-  {
-    slug: "give/tainan",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "台南市免費贈送",
-    title: "台南市免費贈送｜PTT 台南板即時贈物｜TW Data Radar",
-    h1: "台南市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤 PTT 台南板免費贈物與贈票資訊，自動排除已送出並標註台南面交區域。",
-    intro:
-      "即時彙整 PTT 台南板（Tainan）的免費贈物與贈票文章，自動過濾已送出貼文並標記面交區域與可寄送條件，點選原文即可站內信聯繫。",
-    defaultCity: "台南市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("台南市"),
-  },
-  {
-    slug: "give/kaohsiung",
-    scope: "give",
-    parentName: "免費贈送列表",
-    parentPath: "/ptt/give/",
-    shortName: "高雄市免費贈送",
-    title: "高雄市免費贈送｜PTT 高雄板即時贈物｜TW Data Radar",
-    h1: "高雄市 PTT 地方板免費贈送即時彙整",
-    metaSummary: "追蹤 PTT 高雄板免費贈物貼文，自動排除已贈出並標示高捷站點與面交地標。",
-    intro:
-      "即時彙整 PTT 高雄板（Kaohsiung）的免費贈送文章與置底推文，自動過濾已贈出與洽中狀態，並清楚標示高雄捷運站點與各區自取資訊。",
-    defaultCity: "高雄市",
-    filter: (it) =>
-      it.intent === "free" &&
-      Array.isArray(it.cities) &&
-      it.cities.includes("高雄市"),
-  },
+];
+
+export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
+  ...CITY_META.map(
+    (c): MarketSeoPageConfig => ({
+      slug: `trade/${c.slug}`,
+      scope: "trade",
+      parentName: "二手交易列表",
+      parentPath: "/ptt/trade/",
+      shortName: `${c.city}二手交易`,
+      title: c.tradeTitle,
+      h1: `${c.city} PTT 二手交易與以物易物即時彙整`,
+      metaSummary: c.tradeSummary,
+      intro: c.tradeIntro,
+      defaultCity: c.city,
+      includeCityRules: true,
+      filter: (it) =>
+        (it.intent === "sell" || it.intent === "swap") &&
+        Array.isArray(it.cities) &&
+        it.cities.includes(c.city),
+    })
+  ),
+  ...CATEGORY_SEO_PAGES,
+  ...CITY_META.map(
+    (c): MarketSeoPageConfig => ({
+      slug: `give/${c.slug}`,
+      scope: "give",
+      parentName: "免費贈送列表",
+      parentPath: "/ptt/give/",
+      shortName: `${c.city}免費贈送`,
+      title: c.giveTitle,
+      h1: `${c.city} PTT 地方板免費贈送即時彙整`,
+      metaSummary: c.giveSummary,
+      intro: c.giveIntro,
+      defaultCity: c.city,
+      filter: (it) =>
+        it.intent === "free" &&
+        Array.isArray(it.cities) &&
+        it.cities.includes(c.city),
+    })
+  ),
 ];
 
 export function getActiveMarketItems(
@@ -365,6 +457,15 @@ export function formatPlaceText(str: unknown): string {
   return String(str ?? "")
     .replace(/股里[（(]五股八里[）)]/g, "五股八里")
     .replace(/股里/g, "五股八里");
+}
+
+export function formatTransitLabel(station: unknown): string {
+  const s = String(station ?? "").trim();
+  if (!s) return "";
+  if (/^(?:捷運|台鐵|臺鐵|高鐵|輕軌|機捷)/.test(s) || /(?:車站|火車站|高鐵)/.test(s)) {
+    return s.replace(/^臺鐵/, "台鐵");
+  }
+  return `捷運${s}`;
 }
 
 export function formatPriceDisplay(item: Pick<MarketItem, "intent" | "price" | "priceDisplay">): string {
@@ -466,7 +567,7 @@ export function renderStaticItemCard(
       ? ""
       : (item.mrtStations || [])
           .slice(0, 2)
-          .map((m) => `🚇 ${escapeHtml(m)}`)
+          .map((m) => `🚆 ${escapeHtml(formatTransitLabel(m))}`)
           .join(" ");
   const priceText = formatPriceDisplay(item);
   const sourceBadge =
@@ -527,8 +628,8 @@ export function renderBoardRulesTable(
 ): string {
   const filtered = (boards || []).filter((b) => !cityFilter || b.city === cityFilter);
   const sorted = [...filtered].sort((a, b) => {
-    const ia = CITY_ORDER.indexOf(a.city as (typeof CITY_ORDER)[number]);
-    const ib = CITY_ORDER.indexOf(b.city as (typeof CITY_ORDER)[number]);
+    const ia = CITY_ORDER.indexOf(a.city);
+    const ib = CITY_ORDER.indexOf(b.city);
     const orderA = ia === -1 ? 999 : ia;
     const orderB = ib === -1 ? 999 : ib;
     if (orderA !== orderB) return orderA - orderB;
@@ -582,8 +683,71 @@ export function renderMarketSearchHtml(placeholder: string, ariaLabel: string): 
       </div>`;
 }
 
-export function renderMarketSidebar(scope: "trade" | "give", defaultCity = "all"): string {
+function renderSsrCityPickerHtml(
+  scope: "trade" | "give",
+  defaultCity: string,
+  payload?: MarketPayload
+): string {
+  const scopePredicate =
+    scope === "give"
+      ? (it: MarketItem) => it.intent === "free"
+      : (it: MarketItem) => it.intent === "sell" || it.intent === "swap";
+  const activeItems = payload ? getActiveMarketItems(payload.ITEMS || [], scopePredicate) : [];
+  const cityCounts: Record<string, number> = {};
+  for (const it of activeItems) {
+    for (const c of it.cities || []) {
+      cityCounts[c] = (cityCounts[c] || 0) + 1;
+    }
+  }
+
+  const allBtn =
+    `<button type="button" class="seg-btn city-all-btn ${defaultCity === "all" ? "active" : ""}" data-city="all" aria-label="全部地區" title="全部縣市地區">` +
+    `<span>全部地區</span>` +
+    `${payload ? `<span class="pill-count num">${activeItems.length}</span>` : ""}` +
+    `</button>`;
+
+  const groupBlocks = REGION_GROUPS.map((group) => {
+    const visibleCities = group.cities.filter((city) => {
+      if (!payload) return true;
+      return (cityCounts[city] || 0) > 0 || city === defaultCity;
+    });
+    if (visibleCities.length === 0) return "";
+    const btns = visibleCities
+      .map((city) => {
+        const short = CITY_SHORT[city] || city;
+        const isActive = defaultCity === city;
+        const cnt = cityCounts[city] || 0;
+        const countSpan = payload ? `<span class="pill-count num">${cnt}</span>` : "";
+        return `<button type="button" class="seg-btn city-btn ${
+          isActive ? "active" : ""
+        }" data-city="${escapeHtml(city)}" aria-label="${escapeHtml(city)}" title="${escapeHtml(
+          city
+        )}"><span>${escapeHtml(short)}</span>${countSpan}</button>`;
+      })
+      .join("");
+    return (
+      `<div class="region-group" data-region="${escapeHtml(group.id)}">` +
+      `<div class="region-group-label">${escapeHtml(group.label)}</div>` +
+      `<div class="region-city-grid">${btns}</div>` +
+      `</div>`
+    );
+  })
+    .filter(Boolean)
+    .join("\n            ");
+
+  return `${allBtn}\n            ${groupBlocks}`;
+}
+
+export function renderMarketSidebar(
+  scope: "trade" | "give",
+  defaultCity = "all",
+  payload?: MarketPayload
+): string {
   const isGive = scope === "give";
+  const shippingLabel = isGive ? "📦 全台可寄送／線上轉贈" : "📦 全台可寄送／線上票券";
+  const shippingTitle = isGive
+    ? "自動切換為全台範圍，僅顯示可寄送／店到店或線上轉贈之物件"
+    : "自動切換為全台範圍，僅顯示可寄送／店到店或線上票券／點數之物件";
   const activeTitle = isGive
     ? "隱藏標題已標記「已贈出」「結束」的物件"
     : "隱藏標題已標記「已售出」「結束」的物件";
@@ -592,16 +756,7 @@ export function renderMarketSidebar(scope: "trade" | "give", defaultCity = "all"
     ? "隱藏跨多板重複刊登的異常帳號"
     : "隱藏跨多板重複刊登同類商品的常駐／準商業帳號";
   const resellerLabel = isGive ? "過濾多板重複刊登" : "過濾多板商業賣家";
-  const cityButtonsHtml = [
-    `<button type="button" class="seg-btn ${defaultCity === "all" ? "active" : ""}" data-city="all" aria-label="全部縣市" title="全部 7 縣市">全部</button>`,
-    ...CITY_ORDER.map((city) => {
-      const short = CITY_SHORT[city] || city;
-      const isActive = defaultCity === city;
-      return `<button type="button" class="seg-btn ${isActive ? "active" : ""}" data-city="${escapeHtml(
-        city
-      )}" aria-label="${escapeHtml(city)}" title="${escapeHtml(city)}">${escapeHtml(short)}</button>`;
-    }),
-  ].join("\n            ");
+  const cityPickerHtml = renderSsrCityPickerHtml(scope, defaultCity, payload);
 
   return `    <aside class="market-filter-aside filter-panel" id="filter-panel" aria-label="條件篩選">
       <button
@@ -623,24 +778,32 @@ export function renderMarketSidebar(scope: "trade" | "give", defaultCity = "all"
 
       <div id="filter-collapsible-body" class="filter-collapsible-body">
         <div class="sidebar-section">
+          <label class="shipping-quick-card swiss-toggle-row" id="shipping-quick-card" title="${shippingTitle}">
+            <span class="shipping-quick-label">${shippingLabel}</span>
+            <span class="swiss-toggle-switch">
+              <input type="checkbox" id="filter-shipping" />
+              <span class="swiss-toggle-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
           <div class="sidebar-section-head">
             <span class="sidebar-section-title">生活圈區域</span>
-            <span class="sidebar-section-hint">可跨縣市複選</span>
+            <span class="sidebar-section-hint">六大生活圈</span>
           </div>
-          <div class="city-switcher segmented-control" id="city-switcher" role="group" aria-label="縣市分組切換">
-            ${cityButtonsHtml}
+          <div class="region-city-picker" id="city-switcher" role="group" aria-label="生活圈與縣市切換">
+            ${cityPickerHtml}
           </div>
           <button
             type="button"
             id="toggle-districts-btn"
-            class="sidebar-subtoggle-btn"
+            class="sidebar-subtoggle-btn hidden"
             aria-expanded="false"
             aria-controls="district-pills"
           >
             <span id="toggle-districts-label">展開行政區細選</span>
             <span class="sidebar-subtoggle-arrow" aria-hidden="true">▾</span>
           </button>
-          <div class="district-pills hidden" id="district-pills" role="group" aria-label="各縣市看板與行政區複選"></div>
+          <div class="district-pills hidden" id="district-pills" role="group" aria-label="縣市行政區複選"></div>
         </div>
 
         <div class="sidebar-section">
@@ -681,13 +844,6 @@ export function renderMarketSidebar(scope: "trade" | "give", defaultCity = "all"
                 <span class="swiss-toggle-track" aria-hidden="true"></span>
               </span>
             </label>
-            <label class="swiss-toggle-row" title="支援寄送／店到店，或屬線上 APP 轉贈之物件">
-              <span>可寄送／線上</span>
-              <span class="swiss-toggle-switch">
-                <input type="checkbox" id="filter-shipping" />
-                <span class="swiss-toggle-track" aria-hidden="true"></span>
-              </span>
-            </label>
             <label class="swiss-toggle-row" title="${resellerTitle}">
               <span>${resellerLabel}</span>
               <span class="swiss-toggle-switch">
@@ -716,6 +872,18 @@ export function renderMarketSidebar(scope: "trade" | "give", defaultCity = "all"
         </svg>
       </button>
     </div>`;
+}
+
+export function renderActiveCityLinksHtml(
+  scope: "trade" | "give",
+  activeCities: Set<string>
+): string {
+  return CITY_META.filter((c) => activeCities.has(c.city))
+    .map((c) => {
+      const label = scope === "give" ? `${c.city}免費贈送` : `${c.city}二手交易`;
+      return `<a href="/ptt/${scope}/${c.slug}/">${escapeHtml(label)}</a>`;
+    })
+    .join("\n          ");
 }
 
 export function renderMarketModalAndToast(): string {
@@ -768,6 +936,8 @@ export function renderMarketSubpage(
 ): string {
   const isGive = cfg.scope === "give";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
+  const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
+  const isUnenabledCity = Boolean(cfg.defaultCity && !activeCities.has(cfg.defaultCity));
   const syncShort = extractMarketSyncShort(payload);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const canonicalUrl = `${SITE_ORIGIN}/ptt/${cfg.slug}/`;
@@ -823,6 +993,18 @@ export function renderMarketSubpage(
         </div>
       </div>`;
 
+  const cardsHtml =
+    activeItems.length > 0
+      ? activeItems
+          .slice(0, 24)
+          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .join("\n")
+      : `<div class="empty-state"><strong>${
+          isUnenabledCity
+            ? `「${escapeHtml(cfg.shortName)}」地方板即將開放收錄`
+            : `目前暫無符合「${escapeHtml(cfg.shortName)}」的活躍物件`
+        }</strong><p>系統每 30 分鐘自動同步已啟用之 PTT 地方板（目前共 ${(payload.BOARDS || []).length} 板），您也可切換左側其他生活圈或開啟「全台可寄送」瀏覽跨縣市物件。</p></div>`;
+
   const sortSelectBlock = isGive
     ? ""
     : `          <select id="sort-select" class="sort-select" aria-label="排序方式">
@@ -831,19 +1013,10 @@ export function renderMarketSubpage(
             <option value="price-desc">價格由高到低</option>
           </select>`;
 
-  const cardsHtml =
-    activeItems.length > 0
-      ? activeItems
-          .slice(0, 24)
-          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
-          .join("\n")
-      : `<div class="empty-state"><strong>目前暫無符合「${escapeHtml(
-          cfg.shortName
-        )}」的活躍物件</strong><p>系統每 30 分鐘自動抓取全台 7 縣市 35 個地方板，您也可以放寬上方篩選條件瀏覽全部物件。</p></div>`;
-
-  const cityRulesBlock =
-    cfg.includeCityRules && cfg.defaultCity
-      ? `<details id="board-rules" class="seo-details">
+  const showCityRules =
+    Boolean(cfg.includeCityRules && cfg.defaultCity && activeCities.has(cfg.defaultCity));
+  const cityRulesBlock = showCityRules
+    ? `<details id="board-rules" class="seo-details">
         <summary class="seo-details-summary">
           <h3>${escapeHtml(cfg.defaultCity)}地方板交易日與清文規則</h3>
           <span class="seo-details-toggle mono"><span class="label-closed">展開 ▼</span><span class="label-open">收合 ▲</span></span>
@@ -852,14 +1025,16 @@ export function renderMarketSubpage(
           <div class="rules-table-wrap">${renderBoardRulesTable(payload.BOARDS, cfg.defaultCity)}</div>
         </div>
       </details>`
-      : "";
+    : "";
 
-  const siblingLinks = MARKET_SEO_PAGES.filter((p) => p.slug !== cfg.slug)
+  const siblingLinks = MARKET_SEO_PAGES.filter(
+    (p) => p.slug !== cfg.slug && (!p.defaultCity || activeCities.has(p.defaultCity))
+  )
     .map((p) => `<a href="/ptt/${p.slug}/">${escapeHtml(p.shortName)}</a>`)
     .join("\n        ");
 
   const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar(cfg.scope, cfg.defaultCity || "all")}
+${renderMarketSidebar(cfg.scope, cfg.defaultCity || "all", payload)}
 
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="排序與顯示設定">
@@ -908,9 +1083,10 @@ ${renderPaginationBarHtml()}
     </div>
   </section>`;
 
-  const pageCfgObj: Record<string, string> = {
+  const pageCfgObj: Record<string, unknown> = {
     scope: cfg.scope,
-    dataPath: "/ptt/data/market.json",
+    dataPath: isGive ? "/ptt/data/give.json" : "/ptt/data/trade.json",
+    regionGroups: buildClientRegionGroups(),
   };
   if (cfg.defaultCity) pageCfgObj.defaultCity = cfg.defaultCity;
   if (cfg.defaultCategory) pageCfgObj.defaultCategory = cfg.defaultCategory;
@@ -923,12 +1099,13 @@ ${renderPaginationBarHtml()}
     title: cfg.title,
     description: metaDesc,
     canonicalUrl,
+    robots: isUnenabledCity ? "noindex, follow" : undefined,
     jsonLd,
     activeNav: cfg.scope,
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      isGive ? "搜尋贈物、捷運站或作者..." : "搜尋商品、捷運站或賣家...",
-      isGive ? "搜尋贈物、捷運站或作者" : "搜尋商品、捷運站或賣家"
+      isGive ? "搜尋贈物、車站或作者..." : "搜尋商品、車站或賣家...",
+      isGive ? "搜尋贈物、車站或作者" : "搜尋商品、車站或賣家"
     ),
     topbarRightHtml: `<a href="${cfg.parentPath}" class="sr-topbar-link mono">← ${escapeHtml(
       cfg.parentName
@@ -945,8 +1122,8 @@ ${renderPaginationBarHtml()}
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
-        <span>自動彙整全台 7 縣市 35 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
-    footerRightHtml: `        ${cfg.includeCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
+        <span>自動彙整全台 ${(payload.BOARDS || []).length || 35} 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
+    footerRightHtml: `        ${showCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
         <a href="/ptt/">PTT 總覽</a>
         <a href="/about/">關於本站</a>`,
     modalsHtml: renderMarketModalAndToast(),

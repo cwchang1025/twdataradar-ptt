@@ -9,16 +9,25 @@ function toDateOnly(iso: string | undefined, fallback: string): string {
   return m ? m[1] : fallback;
 }
 
-export function renderPttSitemapXml(stats: MetaStats | null): string {
+export function renderPttSitemapXml(
+  stats: MetaStats | null,
+  activeCities: Set<string> | null = null
+): string {
   const today = taiwanNowParts().dateStr;
   const marketMod = toDateOnly(stats?.lastMarketSync, today);
   const ticketMod = toDateOnly(stats?.lastTicketSync, today);
+
+  const visibleMarketPages = MARKET_SEO_PAGES.filter((p) => {
+    if (!p.defaultCity) return true;
+    if (!activeCities || activeCities.size === 0) return false;
+    return activeCities.has(p.defaultCity);
+  });
 
   const entries: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
     { loc: `${SITE_ORIGIN}/ptt/`, lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: `${SITE_ORIGIN}/ptt/trade/`, lastmod: marketMod, changefreq: "hourly", priority: "0.9" },
     { loc: `${SITE_ORIGIN}/ptt/give/`, lastmod: marketMod, changefreq: "hourly", priority: "0.9" },
-    ...MARKET_SEO_PAGES.map((p) => ({
+    ...visibleMarketPages.map((p) => ({
       loc: `${SITE_ORIGIN}/ptt/${p.slug}/`,
       lastmod: marketMod,
       changefreq: "hourly",

@@ -11,6 +11,7 @@ export interface PttLayoutOptions {
   title: string;
   description: string;
   canonicalUrl: string;
+  robots?: string;
   ogImage?: string;
   ogImageAlt?: string;
   jsonLd: unknown;
@@ -71,7 +72,9 @@ export function renderPttLayout(opts: PttLayoutOptions): string {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(opts.title)}</title>
-  <meta name="description" content="${escapeHtml(opts.description)}" />
+  <meta name="description" content="${escapeHtml(opts.description)}" />${
+    opts.robots ? `\n  <meta name="robots" content="${escapeHtml(opts.robots)}" />` : ""
+  }
   <meta name="theme-color" content="#0f766e" />
   <link rel="icon" type="image/svg+xml" href="/ptt/ticket/favicon.svg" />
   <link rel="canonical" href="${escapeHtml(opts.canonicalUrl)}" />

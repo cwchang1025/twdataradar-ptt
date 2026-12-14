@@ -3,8 +3,11 @@ import { renderPttLayout } from "../shell/layout";
 import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
+  buildClientRegionGroups,
   formatMarketSyncDisplay,
+  getActiveCitiesFromBoards,
   getActiveMarketItems,
+  renderActiveCityLinksHtml,
   renderBoardRulesTable,
   renderMarketModalAndToast,
   renderMarketSearchHtml,
@@ -23,6 +26,8 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   const sellCount = tradeItems.filter((it) => it.intent === "sell").length;
   const swapCount = tradeItems.filter((it) => it.intent === "swap").length;
   const syncDisplay = formatMarketSyncDisplay(payload);
+  const boards = payload.BOARDS || [];
+  const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
     tradeItems.length > 0
@@ -30,7 +35,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
           .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 7 縣市 35 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 7} 縣市 ${boards.length || 35} 個地方板。</p></div>`;
 
   const rulesHtml = renderBoardRulesTable(payload.BOARDS || []);
 
@@ -70,7 +75,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄北北基桃、台中、台南、高雄共 35 個地方板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 7} 縣市共 ${boards.length || 35} 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${tradeItems.length}</strong> 件販售／換物中</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -79,7 +84,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
       </div>`;
 
   const mainHtml = `  <main class="sr-container market-workspace">
-${renderMarketSidebar("trade")}
+${renderMarketSidebar("trade", "all", payload)}
 
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="排序與顯示設定">
@@ -166,13 +171,7 @@ ${renderPaginationBarHtml()}
       <div class="seo-links-block">
         <h3>依縣市與熱門交易分類專頁瀏覽</h3>
         <div class="seo-chip-links">
-          <a href="/ptt/trade/taipei/">台北市二手交易</a>
-          <a href="/ptt/trade/new-taipei/">新北市二手交易</a>
-          <a href="/ptt/trade/keelung/">基隆市二手交易</a>
-          <a href="/ptt/trade/taoyuan/">桃園市二手交易</a>
-          <a href="/ptt/trade/taichung/">台中市二手交易</a>
-          <a href="/ptt/trade/tainan/">台南市二手交易</a>
-          <a href="/ptt/trade/kaohsiung/">高雄市二手交易</a>
+          ${renderActiveCityLinksHtml("trade", activeCities)}
           <a href="/ptt/trade/swap/">以物易物／換飲料</a>
           <a href="/ptt/trade/3c/">3C／影音商品</a>
           <a href="/ptt/trade/appliances/">二手家電</a>
@@ -183,20 +182,25 @@ ${renderPaginationBarHtml()}
     </div>
   </section>`;
 
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = { scope: "trade", dataPath: "/ptt/data/market.json" };</script>
+  const pageCfg = {
+    scope: "trade",
+    dataPath: "/ptt/data/trade.json",
+    regionGroups: buildClientRegionGroups(),
+  };
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg)};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
     title: "PTT 二手交易列表｜地方板買賣與換物｜TW Data Radar",
     description:
-      "彙整 PTT 各地方板的二手出售與以物易物貼文及置底集中串，支援依金額排序、生活圈行政區複選、捷運站搜尋與過濾多板商業賣家。",
+      "彙整 PTT 各地方板的二手出售與以物易物貼文及置底集中串，支援依金額排序、生活圈行政區複選、車站搜尋與過濾多板商業賣家。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/trade/`,
     jsonLd,
     activeNav: "trade",
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
-      "搜尋商品、捷運站或賣家...",
-      "搜尋商品、捷運站或賣家"
+      "搜尋商品、車站或賣家...",
+      "搜尋商品、車站或賣家"
     ),
     breadcrumbs: [
       { name: "首頁", href: "/" },

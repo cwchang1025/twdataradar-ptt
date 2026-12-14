@@ -21,12 +21,19 @@ export interface MarketPost {
   boardShort: string;
   boards?: string[];
   districts?: string[];
+  boardUrls?: Array<{ board: string; label: string; url: string }>;
   title: string;
   author: string;
   postedAt: string;
   pttUrl: string;
   meetupSummary?: string;
   note?: string;
+}
+
+export interface ClientRegionGroup {
+  id: string;
+  label: string;
+  cities: Array<{ city: string; short: string }>;
 }
 
 export type DeliveryMode =

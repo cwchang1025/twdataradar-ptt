@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261215a";
+export const ASSET_VER = "20261215b";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -63,6 +63,28 @@ export async function readR2Text(bucket: R2Bucket, key: string): Promise<string 
   } catch {
     return null;
   }
+}
+
+export async function readR2JsonWithFallback<T>(
+  bucket: R2Bucket,
+  primaryKey: string,
+  fallbackKey: string
+): Promise<T | null> {
+  const primary = await readR2Json<T>(bucket, primaryKey);
+  if (primary !== null) return primary;
+  if (!fallbackKey || fallbackKey === primaryKey) return null;
+  return readR2Json<T>(bucket, fallbackKey);
+}
+
+export async function readR2TextWithFallback(
+  bucket: R2Bucket,
+  primaryKey: string,
+  fallbackKey: string
+): Promise<string | null> {
+  const primary = await readR2Text(bucket, primaryKey);
+  if (primary !== null) return primary;
+  if (!fallbackKey || fallbackKey === primaryKey) return null;
+  return readR2Text(bucket, fallbackKey);
 }
 
 export async function withEdgeCache(

@@ -2,10 +2,13 @@ import { Hono, type Context } from "hono";
 import {
   htmlResponse,
   readR2Json,
+  readR2JsonWithFallback,
   readR2Text,
+  readR2TextWithFallback,
   renderServiceUnavailable,
   withEdgeCache,
 } from "./lib/r2";
+import { getActiveCitiesFromBoards } from "./pages/market-shared";
 import { renderGiveMainPage, renderGiveSubpage } from "./pages/give";
 import { renderPttHubPage } from "./pages/hub";
 import { renderPttSitemapXml, renderTicketSitemapXml } from "./pages/sitemap";
@@ -24,6 +27,8 @@ const app = new Hono<{ Bindings: Env }>();
 
 const R2_KEYS = {
   market: "v1/ptt/market/latest.json",
+  trade: "v1/ptt/market/trade.json",
+  give: "v1/ptt/market/give.json",
   listings: "v1/ptt/ticket/listings.json",
   trends: "v1/ptt/ticket/trends.json",
   stats: "v1/ptt/meta/stats.json",
@@ -31,10 +36,13 @@ const R2_KEYS = {
 
 async function serveR2JsonProxy(
   c: Context<{ Bindings: Env }>,
-  r2Key: string
+  r2Key: string,
+  fallbackKey?: string
 ): Promise<Response> {
   return withEdgeCache(c, async () => {
-    const raw = await readR2Text(c.env.DATA_BUCKET, r2Key);
+    const raw = fallbackKey
+      ? await readR2TextWithFallback(c.env.DATA_BUCKET, r2Key, fallbackKey)
+      : await readR2Text(c.env.DATA_BUCKET, r2Key);
     if (!raw) {
       return new Response(JSON.stringify({ error: "Data snapshot unavailable", key: r2Key }), {
         status: 503,
@@ -68,6 +76,8 @@ app.get("/ptt/trade/:slug", (c) => c.redirect(`/ptt/trade/${c.req.param("slug")}
 app.get("/ptt/give/:slug", (c) => c.redirect(`/ptt/give/${c.req.param("slug")}/`, 301));
 
 // R2 JSON Proxy Endpoints (edge-cached 120s)
+app.get("/ptt/data/trade.json", (c) => serveR2JsonProxy(c, R2_KEYS.trade, R2_KEYS.market));
+app.get("/ptt/data/give.json", (c) => serveR2JsonProxy(c, R2_KEYS.give, R2_KEYS.market));
 app.get("/ptt/data/market.json", (c) => serveR2JsonProxy(c, R2_KEYS.market));
 app.get("/ptt/ticket/data/listings.json", (c) => serveR2JsonProxy(c, R2_KEYS.listings));
 app.get("/ptt/ticket/data/trends.json", (c) => serveR2JsonProxy(c, R2_KEYS.trends));
@@ -76,8 +86,14 @@ app.get("/ptt/meta/stats.json", (c) => serveR2JsonProxy(c, R2_KEYS.stats));
 // Dynamic XML Sitemaps
 app.get("/ptt/sitemap.xml", (c) =>
   withEdgeCache(c, async () => {
-    const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
-    return new Response(renderPttSitemapXml(stats), {
+    const [stats, market] = await Promise.all([
+      readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats),
+      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.trade, R2_KEYS.market),
+    ]);
+    const activeCities = market?.BOARDS
+      ? getActiveCitiesFromBoards(market.BOARDS)
+      : null;
+    return new Response(renderPttSitemapXml(stats, activeCities), {
       status: 200,
       headers: {
         "Content-Type": "application/xml; charset=utf-8",
@@ -110,7 +126,11 @@ app.get("/ptt/", (c) =>
 
 app.get("/ptt/trade/", (c) =>
   withEdgeCache(c, async () => {
-    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.trade,
+      R2_KEYS.market
+    );
     if (!market || !Array.isArray(market.ITEMS)) {
       return renderServiceUnavailable("PTT 二手交易資料同步中");
     }
@@ -120,7 +140,11 @@ app.get("/ptt/trade/", (c) =>
 
 app.get("/ptt/trade/:slug/", (c) =>
   withEdgeCache(c, async () => {
-    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.trade,
+      R2_KEYS.market
+    );
     if (!market || !Array.isArray(market.ITEMS)) {
       return renderServiceUnavailable("PTT 二手交易資料同步中");
     }
@@ -132,7 +156,11 @@ app.get("/ptt/trade/:slug/", (c) =>
 
 app.get("/ptt/give/", (c) =>
   withEdgeCache(c, async () => {
-    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.give,
+      R2_KEYS.market
+    );
     if (!market || !Array.isArray(market.ITEMS)) {
       return renderServiceUnavailable("PTT 免費贈送資料同步中");
     }
@@ -142,7 +170,11 @@ app.get("/ptt/give/", (c) =>
 
 app.get("/ptt/give/:slug/", (c) =>
   withEdgeCache(c, async () => {
-    const market = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market);
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.give,
+      R2_KEYS.market
+    );
     if (!market || !Array.isArray(market.ITEMS)) {
       return renderServiceUnavailable("PTT 免費贈送資料同步中");
     }
