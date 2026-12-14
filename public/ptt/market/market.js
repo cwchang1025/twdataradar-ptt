@@ -44,11 +44,30 @@
 
   const VALID_PER_PAGES = [24, 48, 96];
 
+  const CITY_ORDER = ["台北市", "新北市", "基隆市", "桃園市", "台中市", "台南市", "高雄市"];
+  const CITY_SHORT = {
+    台北市: "台北",
+    新北市: "新北",
+    基隆市: "基隆",
+    桃園市: "桃園",
+    台中市: "台中",
+    台南市: "台南",
+    高雄市: "高雄",
+  };
+
+  function getKnownCities() {
+    const set = new Set(CITY_ORDER);
+    for (const b of BOARDS) {
+      if (b && b.city) set.add(b.city);
+    }
+    return Array.from(set);
+  }
+
   const state = {
     search: "",
     intent: "all",
     source: "all",
-    city: "all", // all | 台北市 | 新北市
+    city: "all", // all | 台北市 | 新北市 | 基隆市 | 桃園市 | 台中市 | 台南市 | 高雄市
     districts: new Set(),
     category: "全部",
     activeOnly: true,
@@ -354,18 +373,25 @@
   function renderCityTabs() {
     const switcher = document.getElementById("city-switcher");
     if (!switcher) return;
-    const selectedByCity = { 台北市: 0, 新北市: 0 };
+    const selectedByCity = {};
+    for (const c of getKnownCities()) selectedByCity[c] = 0;
     for (const d of state.districts) {
       const b = BOARDS.find((x) => x.district === d);
-      if (b && selectedByCity[b.city] != null) selectedByCity[b.city]++;
+      if (b && b.city) {
+        selectedByCity[b.city] = (selectedByCity[b.city] || 0) + 1;
+      }
     }
 
     switcher.querySelectorAll(".seg-btn").forEach((btn) => {
       const c = btn.dataset.city;
       btn.classList.toggle("active", state.city === c);
-      if (c === "台北市" || c === "新北市") {
-        const cnt = selectedByCity[c];
-        btn.innerHTML = cnt > 0 ? `${c}<span class="city-selected-dot num">${cnt}</span>` : c;
+      if (c && c !== "all") {
+        const label = CITY_SHORT[c] || c;
+        const cnt = selectedByCity[c] || 0;
+        btn.innerHTML =
+          cnt > 0
+            ? `${escapeHtml(label)}<span class="city-selected-dot num">${cnt}</span>`
+            : escapeHtml(label);
       }
     });
   }
@@ -385,6 +411,17 @@
     const toggleLabel = document.getElementById("toggle-districts-label");
     if (!el) return;
 
+    const visibleBoards =
+      state.city === "all" ? BOARDS : BOARDS.filter((b) => b.city === state.city);
+    const hideSubToggle =
+      state.city !== "all" && visibleBoards.length <= 1 && state.districts.size === 0;
+    if (toggleBtn) toggleBtn.classList.toggle("hidden", hideSubToggle);
+    if (hideSubToggle) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+      return;
+    }
+
     const expanded = state.districtsExpanded;
     el.classList.toggle("hidden", !expanded);
     if (toggleBtn) {
@@ -401,9 +438,6 @@
         toggleLabel.textContent = selCount > 0 ? `展開行政區細選（已選 ${selCount} 區）` : "展開行政區細選";
       }
     }
-
-    const visibleBoards =
-      state.city === "all" ? BOARDS : BOARDS.filter((b) => b.city === state.city);
 
     const html = visibleBoards.map((b) => {
       const active = state.districts.has(b.district);
@@ -611,7 +645,7 @@
       ? "線上轉贈"
       : isShippingOnlyItem(item)
       ? "僅寄送"
-      : (item.districts || []).map((d) => formatPlaceText(d)).join("、") || "雙北面交";
+      : (item.districts || []).map((d) => formatPlaceText(d)).join("、") || "面交";
     return {
       post,
       intentMeta,
@@ -1897,7 +1931,7 @@
 
     modalBody.innerHTML = `
       <p class="muted-small" style="margin:0;">
-        以下整理自實測抓取之台北市（cls/9249）與新北市（cls/9250）地方板規則。內湖、松山、文山板主每週例行清空買賣文；新店限週六、林口限週五，因此週末會提高排程頻率並同步解析置底集中串。
+        以下整理自實測抓取之台灣 7 縣市（台北、新北、基隆、桃園、台中、台南、高雄）地方板規則。部分看板有特定買賣日或每週例行清文機制（如內湖、松山、文山每週清文；中壢、高雄買賣集中置底；台南 3C 與票券設雙置底串），因此排程會同步解析置底集中串推文。
       </p>
       <div style="overflow-x:auto;">
         <table class="rules-table">
@@ -1936,7 +1970,12 @@
     modalEyebrow.textContent = "生活圈即時追蹤（原型預覽）";
     modalTitle.textContent = "訂閱目前篩選條件的新物件通知";
 
-    const distText = state.districts.size > 0 ? [...state.districts].join("、") : "全台北 13 板";
+    const distText =
+      state.districts.size > 0
+        ? [...state.districts].join("、")
+        : state.city !== "all"
+        ? state.city
+        : `全台 ${BOARDS.length || 35} 板`;
     const intentText =
       state.intent === "all"
         ? "全部類型（贈送＋出售＋交換）"
@@ -2228,8 +2267,9 @@
       });
     }
 
-    // 套用靜態專頁預設篩選條件（如 /ptt/trade/taipei/、/ptt/trade/appliances/）
-    if (PAGE_CFG.defaultCity === "台北市" || PAGE_CFG.defaultCity === "新北市") {
+    // 套用靜態專頁預設篩選條件（如 /ptt/trade/taipei/、/ptt/trade/taichung/、/ptt/trade/appliances/）
+    const knownCities = getKnownCities();
+    if (PAGE_CFG.defaultCity && knownCities.includes(PAGE_CFG.defaultCity)) {
       state.city = PAGE_CFG.defaultCity;
     }
     if (PAGE_CFG.defaultCategory && CATEGORIES.includes(PAGE_CFG.defaultCategory)) {
@@ -2250,7 +2290,7 @@
     // 解析 URL 查詢參數（供 SEO 分類與縣市靜態連結直接帶入篩選）
     const params = new URLSearchParams(window.location.search);
     const paramCity = params.get("city");
-    if (paramCity === "台北市" || paramCity === "新北市") {
+    if (paramCity && knownCities.includes(paramCity)) {
       state.city = paramCity;
     }
     const paramDistrict = params.get("district");
@@ -2394,7 +2434,20 @@
 
     document.querySelectorAll("#city-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.city = btn.dataset.city;
+        const nextCity = btn.dataset.city || "all";
+        state.city = nextCity;
+        if (nextCity !== "all") {
+          const cityDistricts = new Set(
+            BOARDS.filter((b) => b.city === nextCity).map((b) => b.district)
+          );
+          if (state.districts.size > 0) {
+            const hasInCity = Array.from(state.districts).some((d) => cityDistricts.has(d));
+            if (!hasInCity) state.districts.clear();
+          }
+          if (cityDistricts.size <= 1) {
+            state.districtsExpanded = false;
+          }
+        }
         resetToFirstPage();
         renderAll();
       });

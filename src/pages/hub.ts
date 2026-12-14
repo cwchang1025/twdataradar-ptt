@@ -9,12 +9,12 @@ export function renderPttHubPage(stats: MetaStats | null): string {
       : "e-coupon · 每 30 分同步";
   const givePill =
     typeof stats?.giveActiveCount === "number"
-      ? `雙北 26 板 · ${stats.giveActiveCount} 件待贈出`
-      : "雙北 26 板 · 免費贈送";
+      ? `7 縣市 35 板 · ${stats.giveActiveCount} 件待贈出`
+      : "7 縣市 35 板 · 免費贈送";
   const tradePill =
     typeof stats?.tradeActiveCount === "number"
-      ? `雙北 26 板 · ${stats.tradeActiveCount} 件販售／換物`
-      : "雙北 26 板 · 二手與交換";
+      ? `7 縣市 35 板 · ${stats.tradeActiveCount} 件販售／換物`
+      : "7 縣市 35 板 · 二手與交換";
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -63,7 +63,7 @@ export function renderPttHubPage(stats: MetaStats | null): string {
                 <span class="sr-live-pill">${givePill}</span>
               </div>
               <h3>PTT 免費贈送總整理</h3>
-              <p>跨板收錄台北市 13 板與新北市 13 個地方板的免費贈物文章與置底集中串，支援依行政區、捷運站、物品分類與可寄送條件快速篩選。</p>
+              <p>跨板收錄台北、新北、基隆、桃園、台中、台南與高雄共 35 個地方板的免費贈物文章與置底集中串，支援依縣市、行政區、捷運站、物品分類與可寄送條件快速篩選。</p>
             </div>
             <div class="sr-card-cta">
               <span>查看免費贈送清單</span>
@@ -104,8 +104,12 @@ export function renderPttHubPage(stats: MetaStats | null): string {
             <a href="/ptt/give/new-taipei/">新北市免費贈送</a>
             <a href="/ptt/trade/taipei/">台北市二手交易</a>
             <a href="/ptt/trade/new-taipei/">新北市二手交易</a>
-            <a href="/ptt/trade/appliances/">雙北二手家電</a>
-            <a href="/ptt/trade/furniture/">雙北二手家具</a>
+            <a href="/ptt/trade/taoyuan/">桃園市二手交易</a>
+            <a href="/ptt/trade/taichung/">台中市二手交易</a>
+            <a href="/ptt/trade/tainan/">台南市二手交易</a>
+            <a href="/ptt/trade/kaohsiung/">高雄市二手交易</a>
+            <a href="/ptt/trade/appliances/">二手家電</a>
+            <a href="/ptt/trade/furniture/">二手家具</a>
             <a href="/ptt/trade/swap/">地方板以物易物</a>
           </div>
         </section>
@@ -116,7 +120,7 @@ export function renderPttHubPage(stats: MetaStats | null): string {
   return renderPttLayout({
     title: "PTT 跨板即時彙整｜票券、免費贈送與二手｜TW Data Radar",
     description:
-      "TW Data Radar 的 PTT 跨板聚合專區，整合 e-coupon 電子票券行情與雙北 26 個地方板免費贈送、二手交易與置底集中串，提供結構化篩選與即時搜尋。",
+      "TW Data Radar 的 PTT 跨板聚合專區，整合 e-coupon 電子票券行情與全台 7 縣市 35 個地方板免費贈送、二手交易與置底集中串，提供結構化篩選與即時搜尋。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/`,
     jsonLd,
     activeNav: "hub",

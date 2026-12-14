@@ -24,7 +24,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
           .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取雙北 26 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取全台 7 縣市 35 個地方板。</p></div>`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -62,7 +62,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄台北市 13 板＋新北市 13 活躍板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄北北基桃、台中、台南、高雄共 35 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${giveItems.length}</strong> 件待贈出</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -111,7 +111,7 @@ ${renderPaginationBarHtml()}
             <div class="seo-editorial-col">
               <h3>地方板贈物現況</h3>
               <p>
-                PTT 地方板（如內湖、文山、士林、板橋、中和、新店、淡水等）每天都有不少鄰居分享閒置家具、家電、母嬰用品或生活雜物免費自取，但也常出現同一作者跨板張貼、一篇文章內列有多件物品，或只寫在置底集中串推文的情況。
+                PTT 地方板（涵蓋台北、新北、基隆、桃園、中壢、台中、台南與高雄等 35 個地方板）每天都有不少鄰居分享閒置家具、家電、母嬰用品或生活雜物免費自取，但也常出現同一作者跨板張貼、一篇文章內列有多件物品，或只寫在置底集中串推文的情況。
               </p>
             </div>
             <div class="seo-editorial-col">
@@ -129,8 +129,11 @@ ${renderPaginationBarHtml()}
         <div class="seo-chip-links">
           <a href="/ptt/give/taipei/">台北市免費贈送</a>
           <a href="/ptt/give/new-taipei/">新北市免費贈送</a>
-          <a href="/ptt/trade/taipei/">台北市二手交易</a>
-          <a href="/ptt/trade/new-taipei/">新北市二手交易</a>
+          <a href="/ptt/give/keelung/">基隆市免費贈送</a>
+          <a href="/ptt/give/taoyuan/">桃園市免費贈送</a>
+          <a href="/ptt/give/taichung/">台中市免費贈送</a>
+          <a href="/ptt/give/tainan/">台南市免費贈送</a>
+          <a href="/ptt/give/kaohsiung/">高雄市免費贈送</a>
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
           <a href="/ptt/trade/swap/">以物易物</a>

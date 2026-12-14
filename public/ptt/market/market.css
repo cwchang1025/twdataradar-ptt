@@ -2783,15 +2783,24 @@ select {
 .market-filter-aside .city-switcher {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 3px;
   margin-bottom: 6px;
   border-radius: 6px;
 }
 
 .market-filter-aside .city-switcher .seg-btn {
-  padding: 4px 4px;
+  padding: 5px 2px;
   font-size: 11.5px;
   text-align: center;
+  white-space: nowrap;
+}
+
+.market-filter-aside .city-switcher .city-selected-dot {
+  margin-left: 2px;
+  padding: 0 4px;
+  font-size: 9.5px;
 }
 
 .market-filter-aside .district-pills {

@@ -30,7 +30,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
           .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取雙北 26 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 7 縣市 35 個地方板。</p></div>`;
 
   const rulesHtml = renderBoardRulesTable(payload.BOARDS || []);
 
@@ -70,7 +70,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄台北市 13 板＋新北市 13 活躍板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄北北基桃、台中、台南、高雄共 35 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${tradeItems.length}</strong> 件販售／換物中</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -135,7 +135,7 @@ ${renderPaginationBarHtml()}
             <div class="seo-editorial-col">
               <h3>交易日與去重邏輯</h3>
               <p>
-                PTT 各地方板對交易文有不同的開放時段與清文規則（例如林口限週五、內湖限週五六、文山與新店限週六，且內湖、松山、文山板主每週例行清理交易文），平日買賣需求則多集中在置底推文串。本站排程定時抓取獨立交易文與置底集中串，並針對 21 天內同一作者跨鄰近看板張貼的相同商品進行合併去重。
+                PTT 各地方板對交易文有不同的開放時段與清文規則（例如桃園、信義、松山限週六日、林口限週五、內湖限週五六、文山與新店限週六，且內湖、松山、文山板主每週例行清理交易文；中壢與高雄買賣集中置底、台南 3C 與票券則分別設專屬置底串）。本站排程定時抓取獨立交易文與置底集中串，並針對 21 天內同一作者跨板張貼的相同商品進行合併去重。
               </p>
             </div>
             <div class="seo-editorial-col">
@@ -168,12 +168,15 @@ ${renderPaginationBarHtml()}
         <div class="seo-chip-links">
           <a href="/ptt/trade/taipei/">台北市二手交易</a>
           <a href="/ptt/trade/new-taipei/">新北市二手交易</a>
+          <a href="/ptt/trade/keelung/">基隆市二手交易</a>
+          <a href="/ptt/trade/taoyuan/">桃園市二手交易</a>
+          <a href="/ptt/trade/taichung/">台中市二手交易</a>
+          <a href="/ptt/trade/tainan/">台南市二手交易</a>
+          <a href="/ptt/trade/kaohsiung/">高雄市二手交易</a>
           <a href="/ptt/trade/swap/">以物易物／換飲料</a>
           <a href="/ptt/trade/3c/">3C／影音商品</a>
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
-          <a href="/ptt/give/taipei/">台北市免費贈送</a>
-          <a href="/ptt/give/new-taipei/">新北市免費贈送</a>
           <a href="/ptt/give/">看全部免費贈送 →</a>
         </div>
       </div>
