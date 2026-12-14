@@ -1131,8 +1131,32 @@ select {
 .card-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
   display: block;
+}
+
+.card-media-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(16px) brightness(0.88) saturate(1.08);
+  transform: scale(1.18);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+[data-theme="dark"] .card-media-bg {
+  filter: blur(16px) brightness(0.78) saturate(1.08);
+}
+
+.card-media-fg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 1;
 }
 
 .media-placeholder {
@@ -1174,6 +1198,7 @@ select {
   top: 10px;
   left: 10px;
   right: 10px;
+  z-index: 2;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1234,6 +1259,7 @@ select {
   position: absolute;
   bottom: 8px;
   right: 8px;
+  z-index: 2;
   padding: 2px 7px;
   border-radius: 6px;
   background: rgba(15, 23, 42, 0.72);
@@ -1246,6 +1272,7 @@ select {
   position: absolute;
   bottom: 8px;
   left: 8px;
+  z-index: 2;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 11px;
@@ -1861,25 +1888,26 @@ select {
 }
 
 .modal-gallery-link {
+  position: relative;
   display: block;
+  height: 190px;
+  overflow: hidden;
   border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
   cursor: zoom-in;
   text-decoration: none;
+  transition: border-color 0.15s ease;
 }
 
 .modal-gallery img {
   display: block;
   width: 100%;
-  height: 190px;
-  object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  transition: border-color 0.15s ease, opacity 0.15s ease;
+  height: 100%;
 }
 
-.modal-gallery-link:hover img,
-.modal-gallery-link:focus-visible img {
+.modal-gallery-link:hover,
+.modal-gallery-link:focus-visible {
   border-color: var(--accent);
 }
 
@@ -3083,6 +3111,7 @@ select {
   aspect-ratio: 4 / 3;
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .market-main-area .view-card .card-media {
@@ -3097,7 +3126,7 @@ select {
   height: 100%;
 }
 
-.market-main-area .item-card:hover .card-media img {
+.market-main-area .item-card:hover .card-media .card-media-fg {
   transform: none;
 }
 
@@ -3105,6 +3134,7 @@ select {
   position: absolute;
   top: 10px;
   left: 10px;
+  z-index: 2;
   padding: 2px 7px;
   font-size: 11px;
   font-weight: 500;

@@ -625,6 +625,16 @@
     };
   }
 
+  function buildCardMediaImagesHtml(src, alt, isHighPriority, fallbackId) {
+    const safeSrc = escapeHtml(src);
+    const fgLoadingAttr = isHighPriority ? 'fetchpriority="high"' : 'loading="lazy"';
+    const bgLoadingAttr = isHighPriority ? "" : 'loading="lazy"';
+    return (
+      `<img class="card-media-bg" src="${safeSrc}" alt="" aria-hidden="true" ${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" />` +
+      `<img class="card-media-fg" src="${safeSrc}" alt="${escapeHtml(alt)}" ${fgLoadingAttr} referrerpolicy="no-referrer" data-fallback-id="${escapeHtml(fallbackId)}" />`
+    );
+  }
+
   function renderCardItem(item, index) {
     const {
       post,
@@ -639,9 +649,7 @@
     } = getItemRenderMeta(item);
 
     const mediaContent = hasImg
-      ? `<img src="${escapeHtml(item.images[0])}" alt="${escapeHtml(item.title)}｜${escapeHtml(
-          districtAlt
-        )}" ${index < 3 ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallback-id="${item.id}" />`
+      ? buildCardMediaImagesHtml(item.images[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
       : buildPlaceholderHtml(item);
 
     const mediaHtml = `<div class="card-media" data-open-item="${item.id}">
@@ -721,9 +729,7 @@
     } = getItemRenderMeta(item);
 
     const mediaContent = hasImg
-      ? `<img src="${escapeHtml(item.images[0])}" alt="${escapeHtml(item.title)}｜${escapeHtml(
-          districtAlt
-        )}" ${index < 3 ? 'fetchpriority="high"' : 'loading="lazy"'} referrerpolicy="no-referrer" data-fallback-id="${item.id}" />`
+      ? buildCardMediaImagesHtml(item.images[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
       : buildPlaceholderHtml(item);
 
     return `
@@ -923,15 +929,34 @@
         item && Array.isArray(item.images)
           ? Array.from(new Set(item.images.filter(Boolean)))
           : [];
+      const mediaEl = img.parentElement;
+      const bgImg = mediaEl ? mediaEl.querySelector(".card-media-bg") : null;
+      if (bgImg) {
+        bgImg.onerror = () => {
+          bgImg.style.visibility = "hidden";
+        };
+        bgImg.onload = () => {
+          bgImg.style.visibility = "";
+        };
+      }
       let currentIdx = 0;
 
       img.onerror = () => {
         currentIdx += 1;
         if (currentIdx < images.length) {
           img.src = images[currentIdx];
+          if (bgImg) {
+            bgImg.style.visibility = "";
+            bgImg.src = images[currentIdx];
+          }
           return;
         }
         img.onerror = null;
+        if (bgImg) {
+          bgImg.onerror = null;
+          bgImg.onload = null;
+          bgImg.remove();
+        }
         if (!item || !img.parentElement) return;
         const card = img.closest(".item-card");
         img.parentElement.querySelector(".photo-count-badge")?.remove();
@@ -1601,9 +1626,12 @@
                   url
                 )}" target="_blank" rel="nofollow noopener noreferrer" title="點擊放大檢視圖片（${
                   idx + 1
-                } / ${modalImages.length}）"><img src="${escapeHtml(url)}" alt="${escapeHtml(
+                } / ${modalImages.length}）">` +
+                `<img class="card-media-bg" src="${escapeHtml(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
+                `<img class="card-media-fg" src="${escapeHtml(url)}" alt="${escapeHtml(
                   item.title
-                )} 實拍照片 ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" /></a>`
+                )} 實拍照片 ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" />` +
+                `</a>`
             )
             .join("")}</div>`
         : "";
@@ -1748,11 +1776,17 @@
       });
     });
 
-    modalBody.querySelectorAll(".modal-gallery img").forEach((img) => {
+    modalBody.querySelectorAll(".modal-gallery img.card-media-bg").forEach((bg) => {
+      bg.onerror = () => {
+        bg.style.visibility = "hidden";
+      };
+    });
+
+    modalBody.querySelectorAll(".modal-gallery img.card-media-fg").forEach((img) => {
       img.onerror = () => {
         img.onerror = null;
         const gallery = img.closest(".modal-gallery");
-        img.parentElement?.remove();
+        img.closest("a.modal-gallery-link")?.remove();
         if (gallery && gallery.children.length === 0) {
           gallery.remove();
         }
