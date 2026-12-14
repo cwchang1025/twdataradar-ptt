@@ -109,6 +109,63 @@
     return "依原文";
   }
 
+  function isOnlineItem(item) {
+    return Boolean(item && item.deliveryMode === "online");
+  }
+
+  function isShippingOnlyItem(item) {
+    return Boolean(item && item.deliveryMode === "shipping_only");
+  }
+
+  function isNonMeetupItem(item) {
+    return isOnlineItem(item) || isShippingOnlyItem(item);
+  }
+
+  function getNonMeetupLabel(item) {
+    if (isOnlineItem(item)) return "線上轉贈（無須面交）";
+    if (isShippingOnlyItem(item)) return "僅寄送／店到店（無須面交）";
+    return "";
+  }
+
+  function formatBoardLabels(boards, fallbackShort) {
+    const rawList =
+      Array.isArray(boards) && boards.length > 0
+        ? boards
+        : fallbackShort
+        ? [fallbackShort]
+        : [];
+    const labels = [];
+    const seen = new Set();
+    for (const b of rawList) {
+      const info = BOARD_BY_ID[b];
+      let shortName = formatPlaceText(info ? info.short : fallbackShort || b).trim();
+      if (!shortName) continue;
+      if (!shortName.endsWith("板")) shortName += "板";
+      if (!seen.has(shortName)) {
+        seen.add(shortName);
+        labels.push(shortName);
+      }
+    }
+    return labels.join("、");
+  }
+
+  function formatDistrictAndSpots(districts, spotsText, sep = "｜") {
+    const formatted = (districts || []).map((d) => formatPlaceText(d)).filter(Boolean);
+    const spots = String(spotsText || "").trim();
+    if (formatted.length === 0) return spots;
+    if (formatted.length === 1) {
+      const d = formatted[0];
+      const dShort = d.replace(/區$/, "");
+      if (!spots) return d;
+      if (spots.startsWith(d) || (dShort.length >= 2 && spots.startsWith(dShort))) {
+        return spots;
+      }
+      return `${d}${sep}${spots}`;
+    }
+    const distJoined = formatted.join("、");
+    return spots ? `${distJoined}${sep}${spots}` : distJoined;
+  }
+
   function formatMeetupSpots(spots, sep = " ／ ") {
     if (!Array.isArray(spots) || spots.length === 0) return "";
     let hasDetailNote = false;
@@ -215,11 +272,17 @@
     const q = state.search.trim().toLowerCase();
     if (q) {
       const post = POSTS[item.postId];
+      const deliverySearchText = isOnlineItem(item)
+        ? "線上轉贈 無須面交"
+        : isShippingOnlyItem(item)
+        ? "僅寄送 純寄送 店到店 無須面交"
+        : "";
       const haystack = [
         item.title,
         item.summary,
         item.category,
         item.condition,
+        deliverySearchText,
         (item.cities || []).join(" "),
         (item.meetupSpots || []).join(" "),
         (item.mrtStations || []).join(" "),
@@ -464,6 +527,44 @@
   }
 
   function renderMeetupBox(item) {
+    const showTimeChip =
+      item.meetupTime &&
+      item.meetupTime !== "站內信相約" &&
+      item.meetupTime !== "已贈出" &&
+      item.meetupTime !== "線上轉贈" &&
+      item.meetupTime !== "寄送／店到店";
+    const timeHtml = showTimeChip
+      ? `<span class="time-chip">⏰ ${escapeHtml(item.meetupTime)}</span>`
+      : "";
+
+    const constraintHtml = item.pickupConstraints
+      ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
+      : "";
+
+    if (isOnlineItem(item)) {
+      const hasMetaRow = timeHtml || constraintHtml;
+      return `
+        <div class="meetup-box">
+          <div class="meetup-main-line">
+            <span class="district-chip is-online">線上轉贈（無須面交）</span>
+          </div>
+          ${hasMetaRow ? `<div class="meetup-meta-row">${timeHtml}${constraintHtml}</div>` : ""}
+        </div>
+      `;
+    }
+
+    if (isShippingOnlyItem(item)) {
+      const hasMetaRow = timeHtml || constraintHtml;
+      return `
+        <div class="meetup-box">
+          <div class="meetup-main-line">
+            <span class="district-chip is-shipping">僅寄送／店到店（無須面交）</span>
+          </div>
+          ${hasMetaRow ? `<div class="meetup-meta-row">${timeHtml}${constraintHtml}</div>` : ""}
+        </div>
+      `;
+    }
+
     const formattedDistricts = (item.districts || []).map((d) => formatPlaceText(d));
     const districtLabel =
       formattedDistricts.length <= 2
@@ -477,19 +578,6 @@
     const mrtHtml = (item.mrtStations || [])
       .map((st) => `<span class="mrt-chip">🚇 ${escapeHtml(st)}</span>`)
       .join("");
-
-    const showTimeChip =
-      item.meetupTime &&
-      item.meetupTime !== "站內信相約" &&
-      item.meetupTime !== "已贈出" &&
-      item.meetupTime !== "線上轉贈";
-    const timeHtml = showTimeChip
-      ? `<span class="time-chip">⏰ ${escapeHtml(item.meetupTime)}</span>`
-      : "";
-
-    const constraintHtml = item.pickupConstraints
-      ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
-      : "";
 
     const hasMetaRow = mrtHtml || timeHtml || constraintHtml;
 
@@ -519,7 +607,11 @@
     const priceClass =
       item.intent === "free" ? "is-free" : item.intent === "swap" ? "is-swap" : "";
     const hasImg = Array.isArray(item.images) && item.images.length > 0;
-    const districtAlt = (item.districts || []).map((d) => formatPlaceText(d)).join("、") || "雙北面交";
+    const districtAlt = isOnlineItem(item)
+      ? "線上轉贈"
+      : isShippingOnlyItem(item)
+      ? "僅寄送"
+      : (item.districts || []).map((d) => formatPlaceText(d)).join("、") || "雙北面交";
     return {
       post,
       intentMeta,
@@ -563,11 +655,13 @@
         }
       </div>`;
 
+    const nonMeetupLabel = getNonMeetupLabel(item);
     const spotsCompact = formatMeetupSpots(item.meetupSpots || [], "／");
-    const primaryPlace =
-      item.mrtStations && item.mrtStations.length > 0
-        ? `捷運${item.mrtStations[0]}`
-        : spotsCompact || districtAlt;
+    const primaryPlace = nonMeetupLabel
+      ? nonMeetupLabel
+      : item.mrtStations && item.mrtStations.length > 0
+      ? `捷運${item.mrtStations[0]}`
+      : spotsCompact || districtAlt;
     const compactMetaText = `${primaryPlace} · ${item.condition || "二手"}`;
 
     return `
@@ -985,11 +1079,42 @@
       `
         : "";
 
-    const mrtText = item.mrtStations && item.mrtStations.length > 0
-      ? `（近捷運 ${item.mrtStations.join("、")}）`
-      : "";
-    const modalDistricts = (item.districts || []).map((d) => formatPlaceText(d)).join("、");
-    const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
+    const isOnline = isOnlineItem(item);
+    const isShippingOnly = isShippingOnlyItem(item);
+    const boardLabel = formatBoardLabels(item.boards, post?.boardShort);
+
+    let deliveryRowLabel;
+    let deliveryRowValue;
+    let timeRowLabel;
+    let timeRowValue;
+
+    if (isOnline) {
+      deliveryRowLabel = "交易方式／刊登看板";
+      deliveryRowValue = `線上轉贈（無須面交）${boardLabel ? ` · 刊登於 ${boardLabel}` : ""}`;
+      timeRowLabel = "交付方式／條件";
+      timeRowValue = `${item.meetupTime || "線上轉贈"}${
+        item.pickupConstraints ? ` · ⚠ ${item.pickupConstraints}` : ""
+      }`;
+    } else if (isShippingOnly) {
+      deliveryRowLabel = "交易方式／刊登看板";
+      deliveryRowValue = `僅寄送／店到店（無須面交）${boardLabel ? ` · 刊登於 ${boardLabel}` : ""}`;
+      timeRowLabel = "交付方式／條件";
+      timeRowValue = `${item.meetupTime || "寄送／店到店"}${
+        item.pickupConstraints ? ` · ⚠ ${item.pickupConstraints}` : ""
+      }`;
+    } else {
+      const mrtText =
+        item.mrtStations && item.mrtStations.length > 0
+          ? `（近捷運 ${item.mrtStations.join("、")}）`
+          : "";
+      const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
+      deliveryRowLabel = "詳細面交地點與區域";
+      deliveryRowValue = `${formatDistrictAndSpots(item.districts, modalSpots, "｜")}${mrtText}`;
+      timeRowLabel = "可面交時段／條件";
+      timeRowValue = `${item.meetupTime || "站內信相約"}${
+        item.pickupConstraints ? ` · ⚠ ${item.pickupConstraints}` : ""
+      }`;
+    }
 
     modalBody.innerHTML = `
       ${galleryHtml}
@@ -1005,14 +1130,12 @@
           <strong>${escapeHtml(item.condition)}</strong>
         </div>
         <div style="grid-column: 1 / -1;">
-          <span class="label">詳細面交地點與區域</span>
-          <strong>${escapeHtml(modalDistricts)}｜${escapeHtml(modalSpots)}${escapeHtml(mrtText)}</strong>
+          <span class="label">${escapeHtml(deliveryRowLabel)}</span>
+          <strong>${escapeHtml(deliveryRowValue)}</strong>
         </div>
         <div>
-          <span class="label">可面交時段／條件</span>
-          <strong>${escapeHtml(item.meetupTime || "站內信相約")}${
-      item.pickupConstraints ? ` · ⚠ ${escapeHtml(item.pickupConstraints)}` : ""
-    }</strong>
+          <span class="label">${escapeHtml(timeRowLabel)}</span>
+          <strong>${escapeHtml(timeRowValue)}</strong>
         </div>
         <div>
           <span class="label">賣家 PTT ID ／ 刊登日期</span>
@@ -1073,6 +1196,24 @@
     modalEyebrow.textContent = `一文多賣拆解 · ${post.boards.join(" / ")}板`;
     modalTitle.textContent = post.title;
 
+    const allNonMeetup = siblings.length > 0 && siblings.every((it) => isNonMeetupItem(it));
+    const allOnline = allNonMeetup && siblings.every((it) => isOnlineItem(it));
+    const allShippingOnly = allNonMeetup && siblings.every((it) => isShippingOnlyItem(it));
+    const postBoardLabel = formatBoardLabels(
+      post.boards && post.boards.length ? post.boards : [post.board],
+      post.boardShort
+    );
+    const postDeliveryLabel = allNonMeetup ? "交易方式與備註" : "詳細面交地點與備註";
+    const postDeliverySummary = allNonMeetup
+      ? `${
+          allOnline
+            ? "線上轉贈（無須面交）"
+            : allShippingOnly
+            ? "僅寄送／店到店（無須面交）"
+            : "線上轉贈／僅寄送（無須面交）"
+        }${postBoardLabel ? ` · 刊登於 ${postBoardLabel}` : ""}`
+      : post.meetupSummary || "";
+
     modalBody.innerHTML = `
       <div class="modal-info-grid">
         <div>
@@ -1084,8 +1225,8 @@
           <strong class="num">${escapeHtml(post.postedAt)}</strong>
         </div>
         <div style="grid-column: 1 / -1;">
-          <span class="label">詳細面交地點與備註</span>
-          <strong>${escapeHtml(post.meetupSummary)}</strong> — ${escapeHtml(post.note)}
+          <span class="label">${escapeHtml(postDeliveryLabel)}</span>
+          <strong>${escapeHtml(postDeliverySummary)}</strong> — ${escapeHtml(post.note)}
         </div>
       </div>
 

@@ -235,6 +235,27 @@ export function formatMarketSyncDisplay(payload: MarketPayload): string {
   return `${short} 更新`;
 }
 
+export function formatDistrictAndSpots(
+  districts: string[] | undefined | null,
+  spotsText: string,
+  sep = " · "
+): string {
+  const formatted = (districts || []).map((d) => formatPlaceText(d)).filter(Boolean);
+  const spots = String(spotsText || "").trim();
+  if (formatted.length === 0) return spots;
+  if (formatted.length === 1) {
+    const d = formatted[0];
+    const dShort = d.replace(/區$/, "");
+    if (!spots) return d;
+    if (spots.startsWith(d) || (dShort.length >= 2 && spots.startsWith(dShort))) {
+      return spots;
+    }
+    return `${d}${sep}${spots}`;
+  }
+  const distJoined = formatted.join("／");
+  return spots ? `${distJoined}${sep}${spots}` : distJoined;
+}
+
 export function renderStaticItemCard(
   item: MarketItem,
   postsMap: Record<string, MarketPost>
@@ -242,17 +263,41 @@ export function renderStaticItemCard(
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
   const pttUrl = post.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html";
-  const districts = (item.districts || []).map((d) => formatPlaceText(d)).join("／");
+  const isOnline = item.deliveryMode === "online";
+  const isShippingOnly = item.deliveryMode === "shipping_only";
   const spots = formatMeetupSpots((item.meetupSpots || []).slice(0, 2), "、");
-  const mrts = (item.mrtStations || [])
-    .slice(0, 2)
-    .map((m) => `🚇 ${escapeHtml(m)}`)
-    .join(" ");
+  const mrts =
+    isOnline || isShippingOnly
+      ? ""
+      : (item.mrtStations || [])
+          .slice(0, 2)
+          .map((m) => `🚇 ${escapeHtml(m)}`)
+          .join(" ");
   const priceText = formatPriceDisplay(item);
   const sourceBadge =
     item.sourceType === "pinned_push"
       ? `<span class="source-tag source-pinned">📌 置底推文</span>`
       : `<span class="source-tag">${escapeHtml(formatPlaceText((item.boards || [])[0] || ""))}</span>`;
+
+  let meetupBoxHtml: string;
+  if (isOnline) {
+    meetupBoxHtml =
+      `<div class="meetup-box">` +
+      `<div class="meetup-line"><strong>線上轉贈（無須面交）</strong></div>` +
+      `</div>`;
+  } else if (isShippingOnly) {
+    meetupBoxHtml =
+      `<div class="meetup-box">` +
+      `<div class="meetup-line"><strong>僅寄送／店到店（無須面交）</strong></div>` +
+      `</div>`;
+  } else {
+    const placeLine = formatDistrictAndSpots(item.districts || [], spots, " · ");
+    meetupBoxHtml =
+      `<div class="meetup-box">` +
+      `<div class="meetup-line"><strong>${escapeHtml(placeLine)}</strong></div>` +
+      `${mrts ? `<div class="meetup-mrt">${mrts}</div>` : ""}` +
+      `</div>`;
+  }
 
   return (
     `<article class="item-card ssg-card">` +
@@ -263,12 +308,7 @@ export function renderStaticItemCard(
     `<span class="cat-badge">${escapeHtml(item.category || "生活雜物")}</span>` +
     `</div>` +
     `<div class="card-title">${escapeHtml(item.title)}</div>` +
-    `<div class="meetup-box">` +
-    `<div class="meetup-line"><strong>${escapeHtml(districts)}</strong>${
-      spots ? ` · ${escapeHtml(spots)}` : ""
-    }</div>` +
-    `${mrts ? `<div class="meetup-mrt">${mrts}</div>` : ""}` +
-    `</div>` +
+    `${meetupBoxHtml}` +
     `<div class="card-price-row">` +
     `<span class="condition-chip">${escapeHtml(item.condition || "二手")}</span>` +
     `<strong class="card-price num">${escapeHtml(priceText)}</strong>` +
@@ -433,7 +473,7 @@ export function renderMarketSidebar(scope: "trade" | "give"): string {
                 <span class="swiss-toggle-track" aria-hidden="true"></span>
               </span>
             </label>
-            <label class="swiss-toggle-row" title="除面交之外也願意寄送，或屬線上 APP 轉贈之物件">
+            <label class="swiss-toggle-row" title="支援寄送／店到店，或屬線上 APP 轉贈之物件">
               <span>可寄送／線上</span>
               <span class="swiss-toggle-switch">
                 <input type="checkbox" id="filter-shipping" />

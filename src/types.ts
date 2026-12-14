@@ -29,6 +29,13 @@ export interface MarketPost {
   note?: string;
 }
 
+export type DeliveryMode =
+  | "meetup"
+  | "pickup"
+  | "meetup_shipping"
+  | "shipping_only"
+  | "online";
+
 export interface MarketItem {
   id: string;
   postId: string;
@@ -49,7 +56,7 @@ export interface MarketItem {
   mrtStations: string[];
   meetupTime: string;
   pickupConstraints: string | null;
-  deliveryMode: string;
+  deliveryMode: DeliveryMode | string;
   shipping: boolean;
   author: string;
   postedAt: string;
