@@ -2636,7 +2636,16 @@ select {
 /* 3-Column Swiss Product Card Grid */
 .market-main-area .items-container.view-card {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  column-gap: 16px;
+  row-gap: 0;
+}
+
+.market-main-area .items-container.view-card:has(.item-card) {
+  margin-bottom: -16px;
+}
+
+.market-main-area .view-card .item-card {
+  margin-bottom: 16px;
 }
 
 .market-main-area .item-card {
@@ -2654,6 +2663,18 @@ select {
   aspect-ratio: 4 / 3;
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
+}
+
+.market-main-area .view-card .card-media {
+  width: 100%;
+}
+
+.market-main-area .view-card .card-media img,
+.market-main-area .view-card .card-media .media-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .market-main-area .item-card:hover .card-media img {
@@ -2694,7 +2715,44 @@ select {
   gap: 6px;
 }
 
+.market-main-area .view-card .item-card:not(.ssg-card) > .card-title-heading {
+  padding: 14px 14px 0;
+  align-self: start;
+}
+
+.market-main-area .view-card .item-card:not(.ssg-card) > .card-price-row {
+  padding: 6px 14px 0;
+  align-self: start;
+}
+
+.market-main-area .view-card .item-card:not(.ssg-card) > .card-meta-pills {
+  padding: 10px 14px 10px;
+  align-self: start;
+  align-content: flex-start;
+}
+
+.market-main-area .view-card .item-card:not(.ssg-card) > .card-footer {
+  margin: auto 14px 0;
+  padding: 9px 0 14px;
+  border-top: 1px solid var(--border);
+  align-self: end;
+}
+
+@supports (grid-template-rows: subgrid) {
+  .market-main-area .view-card .item-card:not(.ssg-card) {
+    display: grid;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .market-main-area .view-card .item-card:not(.ssg-card) > .card-footer {
+    margin-top: 0;
+  }
+}
+
 .market-main-area .view-card .item-title-btn {
+  width: 100%;
   font-size: 14.5px;
   font-weight: 700;
   line-height: 1.4;
@@ -3211,12 +3269,39 @@ select {
 @media (max-width: 640px) {
   .market-main-area .items-container.view-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    column-gap: 10px;
+    row-gap: 0;
+  }
+
+  .market-main-area .items-container.view-card:has(.item-card) {
+    margin-bottom: -10px;
+  }
+
+  .market-main-area .view-card .item-card {
+    margin-bottom: 10px;
   }
 
   .market-main-area .view-card .card-body {
     padding: 9px 10px;
     gap: 6px;
+  }
+
+  .market-main-area .view-card .item-card:not(.ssg-card) > .card-title-heading {
+    padding: 9px 10px 0;
+  }
+
+  .market-main-area .view-card .item-card:not(.ssg-card) > .card-price-row {
+    padding: 6px 10px 0;
+  }
+
+  .market-main-area .view-card .item-card:not(.ssg-card) > .card-meta-pills {
+    padding: 6px 10px 6px;
+  }
+
+  .market-main-area .view-card .item-card:not(.ssg-card) > .card-footer {
+    margin-left: 10px;
+    margin-right: 10px;
+    padding: 7px 0 9px;
   }
 
   .market-main-area .view-card .item-title-btn {

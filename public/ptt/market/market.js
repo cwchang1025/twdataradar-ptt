@@ -573,46 +573,40 @@
     return `
       <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${item.id}">
         ${mediaHtml}
-        <div class="card-body">
-          <div class="card-main-top">
-            <div class="card-title card-title-heading">
-              <button type="button" class="item-title-btn" data-open-item="${item.id}">
-                ${escapeHtml(item.title)}
-              </button>
-            </div>
-            <div class="card-price-row">
-              <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
-              ${
-                item.intent === "free"
-                  ? ""
-                  : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
-              }
-            </div>
+        <div class="card-title card-title-heading">
+          <button type="button" class="item-title-btn" data-open-item="${item.id}">
+            ${escapeHtml(item.title)}
+          </button>
+        </div>
+        <div class="card-price-row">
+          <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+          ${
+            item.intent === "free"
+              ? ""
+              : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
+          }
+        </div>
+        <div class="card-meta-pills">
+          <span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(compactMetaText)}">${escapeHtml(compactMetaText)}</span>
+          ${
+            item.pickupConstraints
+              ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
+              : ""
+          }
+          ${
+            siblingCount > 0
+              ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+              : ""
+          }
+        </div>
+        <div class="card-footer">
+          <div class="author-meta">
+            <span class="num">${escapeHtml(item.postedShort)}</span>
           </div>
-
-          <div class="card-meta-pills">
-            <span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(compactMetaText)}">${escapeHtml(compactMetaText)}</span>
-            ${
-              item.pickupConstraints
-                ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
-                : ""
-            }
-            ${
-              siblingCount > 0
-                ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
-                : ""
-            }
-          </div>
-
-          <div class="card-footer">
-            <div class="author-meta">
-              <span class="num">${escapeHtml(item.postedShort)}</span>
-            </div>
-            <div class="card-actions">
-              <a class="origin-text-link num" href="${escapeHtml(
-                post ? post.pttUrl : "#"
-              )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
-            </div>
+          <div class="card-actions">
+            <a class="origin-text-link num" href="${escapeHtml(
+              post ? post.pttUrl : "#"
+            )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
           </div>
         </div>
       </article>
