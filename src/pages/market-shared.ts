@@ -793,6 +793,31 @@ ${sortSelectHtml}        </div>
       </div>
       <button type="button" id="reset-filters-btn" class="filter-reset-btn hidden">重設</button>
     </div>
+    <div class="sr-container mobile-filter-bar-wrap" id="mobile-filter-bar-wrap">
+      <button
+        type="button"
+        id="mobile-filter-open-btn"
+        class="mobile-filter-open-btn"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="mobile-filter-drawer"
+      >
+        <span class="mobile-filter-open-label">篩選條件</span>
+        <span class="mobile-filter-open-meta mono">
+          <span id="mobile-filter-badge" class="filter-pill-badge num hidden">0</span>
+          <span class="mobile-filter-caret" aria-hidden="true">▾</span>
+        </span>
+      </button>
+      <div id="mobile-filter-summary" class="mobile-filter-summary hidden" aria-live="polite">
+        <button
+          type="button"
+          id="mobile-filter-summary-text"
+          class="mobile-summary-text"
+          title="點擊調整篩選條件"
+        ></button>
+        <button type="button" id="mobile-filter-reset-btn" class="mobile-summary-reset">重設</button>
+      </div>
+    </div>
   </section>`;
 }
 
@@ -902,7 +927,7 @@ export function renderMarketFilterPanels(
       ${regionRowsHtml}
     </div>
     <div class="loc-panel-foot">
-      <div class="loc-foot-toggles">
+      <div id="loc-delivery-toggles" class="loc-foot-toggles">
         <label class="loc-foot-check">
           <input type="checkbox" id="loc-foot-shipping" />
           <span>同時顯示全台可寄送</span>
@@ -941,7 +966,7 @@ export function renderMarketFilterPanels(
         <button type="button" id="more-panel-close-btn" class="sheet-close-btn" aria-label="關閉進階篩選">✕</button>
       </div>
     </div>
-    <div class="more-panel-body">
+    <div id="more-panel-body" class="more-panel-body">
       <div class="more-panel-section">
         <div class="more-panel-label">資料來源</div>
         <div class="source-switcher segmented-control" id="source-switcher" role="group" aria-label="資料來源">
@@ -970,6 +995,62 @@ export function renderMarketFilterPanels(
     <div class="sheet-only-foot">
       <button type="button" id="more-panel-reset-btn" class="loc-clear-btn">恢復預設</button>
       <button type="button" id="more-panel-apply-btn" class="loc-apply-btn">套用</button>
+    </div>
+  </div>
+
+  <div id="mobile-filter-drawer" class="mobile-filter-drawer hidden" role="dialog" aria-modal="false" aria-label="篩選條件">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div class="loc-panel-head">
+      <div class="loc-panel-title">篩選條件</div>
+      <div class="loc-panel-head-actions">
+        <button type="button" id="mobile-drawer-close-btn" class="sheet-close-btn" aria-label="關閉篩選條件">✕</button>
+      </div>
+    </div>
+    <div class="mobile-drawer-scroll">
+${
+  isGive
+    ? ""
+    : `      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">交易類型</span>
+        </div>
+        <div id="mobile-slot-intent" class="mobile-drawer-slot"></div>
+      </section>
+      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">排序方式</span>
+        </div>
+        <div id="mobile-slot-sort" class="mobile-drawer-slot"></div>
+      </section>\n`
+}      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">寄送與線上條件</span>
+        </div>
+        <div id="mobile-slot-delivery" class="mobile-drawer-slot"></div>
+      </section>
+      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">面交地區</span>
+          <button type="button" id="mobile-loc-all-btn" class="loc-all-reset-btn">全部地區</button>
+        </div>
+        <div id="mobile-slot-location" class="mobile-drawer-slot"></div>
+      </section>
+      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">物品分類</span>
+        </div>
+        <div id="mobile-slot-category" class="mobile-drawer-slot"></div>
+      </section>
+      <section class="mobile-drawer-section">
+        <div class="mobile-drawer-section-head">
+          <span class="mobile-drawer-section-title">進階篩選</span>
+        </div>
+        <div id="mobile-slot-more" class="mobile-drawer-slot"></div>
+      </section>
+    </div>
+    <div class="mobile-drawer-foot">
+      <button type="button" id="mobile-drawer-reset-btn" class="loc-clear-btn">重設全部</button>
+      <button type="button" id="mobile-drawer-apply-btn" class="loc-apply-btn">查看結果（<span id="mobile-drawer-match-count" class="num">${initialMatchCount}</span> 筆）</button>
     </div>
   </div>`;
 }

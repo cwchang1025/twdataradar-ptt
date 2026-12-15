@@ -738,6 +738,126 @@
     return `📍 ${tokens[0]}、${tokens[1]} +${tokens.length - 2}`;
   }
 
+  function formatLocationSummaryText() {
+    const tokens = [];
+    const consumedCities = new Set();
+
+    for (const grp of REGION_GROUPS) {
+      const grpCities = (grp.cities || []).map((c) => c.city);
+      if (
+        grpCities.length > 0 &&
+        grpCities.every(
+          (c) => state.selectedCities.has(c) && !(state.selectedDistrictsByCity.get(c)?.size > 0)
+        )
+      ) {
+        tokens.push({ type: "region", label: grp.label });
+        for (const c of grpCities) consumedCities.add(c);
+      }
+    }
+
+    const remainingTouched = new Set();
+    for (const c of state.selectedCities) {
+      if (!consumedCities.has(c)) remainingTouched.add(c);
+    }
+    for (const [c, dSet] of state.selectedDistrictsByCity.entries()) {
+      if (!consumedCities.has(c) && dSet && dSet.size > 0) remainingTouched.add(c);
+    }
+
+    const orderedRemaining = getOrderedCities(remainingTouched);
+    const isSinglePartialOnly =
+      tokens.length === 0 && orderedRemaining.length === 1 && !state.selectedCities.has(orderedRemaining[0]);
+
+    for (const city of orderedRemaining) {
+      const short = CITY_SHORT[city] || city;
+      if (state.selectedCities.has(city)) {
+        tokens.push({ type: "city", label: short });
+        continue;
+      }
+      const dSet = state.selectedDistrictsByCity.get(city);
+      const distList = dSet ? Array.from(dSet) : [];
+      if (distList.length === 1) {
+        tokens.push({
+          type: "district",
+          label: `${short} ${formatDistrictPillLabel(distList[0])}`,
+        });
+      } else if (distList.length === 2 && isSinglePartialOnly) {
+        tokens.push({
+          type: "district",
+          label: `${short} ${distList.map(formatDistrictPillLabel).join("、")}`,
+        });
+      } else {
+        tokens.push({ type: "district", label: `${short}(${distList.length}區)` });
+      }
+    }
+
+    return tokens.map((t) => t.label).join("、");
+  }
+
+  function buildMobileFilterSummaryParts() {
+    const parts = [];
+    const hasLoc = hasLocationSelection();
+
+    if (!isLocationAtDefault()) {
+      parts.push(hasLoc ? formatLocationSummaryText() : "全部地區");
+    }
+    if (state.includeShipping) {
+      parts.push(hasLoc ? "含可寄送" : "可寄送");
+    }
+    if (state.includeOnline) {
+      const baseWord = PAGE_CFG.scope === "give" ? "線上轉贈" : "線上票券";
+      parts.push(hasLoc ? `含${baseWord}` : baseWord);
+    }
+    if (PAGE_CFG.scope !== "give" && state.intent !== (PAGE_CFG.defaultIntent || "all")) {
+      parts.push(state.intent === "all" ? "全部類型" : INTENT_META[state.intent]?.label || state.intent);
+    }
+    if (state.category !== (PAGE_CFG.defaultCategory || "全部")) {
+      parts.push(state.category === "全部" ? "全部分類" : `分類：${state.category}`);
+    }
+    if (state.source !== "all") {
+      parts.push(state.source === "article" ? "僅獨立文章" : "僅置底集中串");
+    }
+    if (!state.activeOnly) {
+      parts.push(PAGE_CFG.scope === "give" ? "含已贈出" : "含已售出");
+    }
+    if (!state.hideReseller) {
+      parts.push(PAGE_CFG.scope === "give" ? "含重複刊登" : "含商業賣家");
+    }
+    if (PAGE_CFG.scope !== "give" && state.sort !== "newest") {
+      if (state.sort === "price-asc") parts.push("價格由低到高");
+      else if (state.sort === "price-desc") parts.push("價格由高到低");
+    }
+
+    return parts;
+  }
+
+  function renderMobileFilterBarUI() {
+    const openBtn = document.getElementById("mobile-filter-open-btn");
+    const badgeEl = document.getElementById("mobile-filter-badge");
+    const summaryEl = document.getElementById("mobile-filter-summary");
+    const summaryTextEl = document.getElementById("mobile-filter-summary-text");
+    const drawerResetBtn = document.getElementById("mobile-drawer-reset-btn");
+
+    const parts = buildMobileFilterSummaryParts();
+    const count = parts.length;
+
+    if (badgeEl) {
+      badgeEl.textContent = String(count);
+      badgeEl.classList.toggle("hidden", count === 0);
+    }
+    if (openBtn) {
+      openBtn.classList.toggle("has-active-filters", count > 0);
+    }
+    if (summaryEl && summaryTextEl) {
+      const joined = parts.join(" · ");
+      summaryTextEl.textContent = joined;
+      summaryTextEl.title = joined ? `${joined}（點擊調整篩選條件）` : "點擊調整篩選條件";
+      summaryEl.classList.toggle("hidden", count === 0);
+    }
+    if (drawerResetBtn) {
+      drawerResetBtn.disabled = !hasCustomFilters();
+    }
+  }
+
   function renderFilterBarUI() {
     const locBtn = document.getElementById("location-filter-btn");
     const locLabel = document.getElementById("location-filter-label");
@@ -785,6 +905,7 @@
     if (moreBtn) moreBtn.classList.toggle("is-active", moreCount > 0);
 
     if (resetBtn) resetBtn.classList.toggle("hidden", !hasCustomFilters());
+    renderMobileFilterBarUI();
     syncFilterBarScrollFade();
   }
 
@@ -1389,6 +1510,10 @@
     const locMatchCountEl = document.getElementById("loc-panel-match-count");
     if (locMatchCountEl) {
       locMatchCountEl.textContent = String(allItems.length);
+    }
+    const mobileMatchCountEl = document.getElementById("mobile-drawer-match-count");
+    if (mobileMatchCountEl) {
+      mobileMatchCountEl.textContent = String(allItems.length);
     }
 
     if (items.length === 0) {
@@ -2478,10 +2603,51 @@
     location: { panelId: "location-panel", triggerId: "location-filter-btn" },
     category: { panelId: "category-panel", triggerId: "category-filter-btn" },
     more: { panelId: "more-panel", triggerId: "more-filter-btn" },
+    mobile: { panelId: "mobile-filter-drawer", triggerId: "mobile-filter-open-btn" },
   };
 
+  const MOBILE_MOUNT_SPECS = [
+    { elId: "intent-tabs", slotId: "mobile-slot-intent" },
+    { elId: "sort-select", slotId: "mobile-slot-sort" },
+    { elId: "loc-delivery-toggles", slotId: "mobile-slot-delivery" },
+    { elId: "loc-panel-body", slotId: "mobile-slot-location" },
+    { elId: "category-pills", slotId: "mobile-slot-category" },
+    { elId: "more-panel-body", slotId: "mobile-slot-more" },
+  ];
+  const desktopAnchors = new Map();
+  let mountedForMobile = null;
+
   function isMobileSheetMode() {
-    return window.innerWidth < 768;
+    return window.innerWidth <= 768;
+  }
+
+  function syncFilterPanelsMount() {
+    const mobile = isMobileSheetMode();
+    if (mountedForMobile === mobile) return;
+
+    for (const { elId, slotId } of MOBILE_MOUNT_SPECS) {
+      const el = document.getElementById(elId);
+      if (!el) continue;
+      if (!desktopAnchors.has(elId) && el.parentNode) {
+        const anchor = document.createComment(`desktop-anchor:${elId}`);
+        el.parentNode.insertBefore(anchor, el);
+        desktopAnchors.set(elId, anchor);
+      }
+
+      if (mobile) {
+        const slot = document.getElementById(slotId);
+        if (slot && el.parentNode !== slot) {
+          slot.appendChild(el);
+        }
+      } else {
+        const anchor = desktopAnchors.get(elId);
+        if (anchor && anchor.parentNode) {
+          anchor.parentNode.insertBefore(el, anchor.nextSibling);
+        }
+      }
+    }
+
+    mountedForMobile = mobile;
   }
 
   function syncTopbarOffsetVar() {
@@ -2551,11 +2717,13 @@
   function openFilterPanel(name) {
     const meta = PANEL_MAP[name];
     if (!meta) return;
+    if (name === "mobile" && !isMobileSheetMode()) return;
     if (state.openPanel === name) {
       closeFilterPanels();
       return;
     }
 
+    syncFilterPanelsMount();
     closeFilterPanels(false);
     state.openPanel = name;
     const panel = document.getElementById(meta.panelId);
@@ -3164,6 +3332,29 @@
       openFilterPanel("more");
     });
 
+    document.getElementById("mobile-filter-open-btn")?.addEventListener("click", () => {
+      openFilterPanel("mobile");
+    });
+    document.getElementById("mobile-filter-summary-text")?.addEventListener("click", () => {
+      openFilterPanel("mobile");
+    });
+    document.getElementById("mobile-filter-reset-btn")?.addEventListener("click", resetAllFilters);
+    document.getElementById("mobile-drawer-close-btn")?.addEventListener("click", () => {
+      closeFilterPanels(true);
+    });
+    document.getElementById("mobile-drawer-apply-btn")?.addEventListener("click", () => {
+      closeFilterPanels(false);
+    });
+    document.getElementById("mobile-drawer-reset-btn")?.addEventListener("click", resetAllFilters);
+    document.getElementById("mobile-loc-all-btn")?.addEventListener("click", () => {
+      state.selectedCities.clear();
+      state.selectedDistrictsByCity.clear();
+      state.expandedDistrictCity = null;
+      saveLocationPreference();
+      resetToFirstPage();
+      renderAll();
+    });
+
     document.getElementById("cat-panel-close-btn")?.addEventListener("click", () => {
       closeFilterPanels(true);
     });
@@ -3242,6 +3433,7 @@
     document.getElementById("sort-select")?.addEventListener("change", (e) => {
       state.sort = e.target.value;
       resetToFirstPage();
+      renderFilterBarUI();
       renderItems();
     });
 
@@ -3324,13 +3516,18 @@
 
     window.addEventListener("resize", () => {
       syncTopbarOffsetVar();
+      syncFilterPanelsMount();
       syncFilterBarScrollFade();
       if (state.openPanel) {
         const mobile = isMobileSheetMode();
-        const backdrop = document.getElementById("filter-sheet-backdrop");
-        if (backdrop) backdrop.classList.toggle("hidden", !mobile);
-        setMobileDrawerLock(mobile);
-        if (!mobile) positionDesktopPopover(state.openPanel);
+        if ((mobile && state.openPanel !== "mobile") || (!mobile && state.openPanel === "mobile")) {
+          closeFilterPanels(false);
+        } else {
+          const backdrop = document.getElementById("filter-sheet-backdrop");
+          if (backdrop) backdrop.classList.toggle("hidden", !mobile);
+          setMobileDrawerLock(mobile);
+          if (!mobile) positionDesktopPopover(state.openPanel);
+        }
       }
       if (lb.isOpen && lb.scale > 1.01) {
         const clamped = clampPan(lb.tx, lb.ty, lb.scale);
@@ -3359,6 +3556,8 @@
         if (e.target === modalEl) closeModal();
       });
     }
+
+    syncFilterPanelsMount();
 
     if (ITEMS.length > 0) {
       applySavedLocationPreferenceIfEligible();
