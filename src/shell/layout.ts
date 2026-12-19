@@ -118,9 +118,9 @@ ${extraCssLinks}
       <div class="sr-topbar-left">
         <a href="/ptt/" class="sr-brand">
           <span class="sr-brand-dot" aria-hidden="true"></span>
-          <span>PTT 聚合</span>
+          <span>PTT 跨板資訊整合</span>
         </a>
-        <nav class="sr-nav" id="sr-nav" aria-label="PTT 聚合導覽">
+        <nav class="sr-nav" id="sr-nav" aria-label="PTT 跨板資訊整合導覽">
           ${navLink("ticket", "/ptt/ticket/", "電子票券")}
           ${navLink("give", "/ptt/give/", "免費贈送")}
           ${navLink("trade", "/ptt/trade/", "二手交易")}

@@ -279,7 +279,7 @@ export function renderTicketMainPage(
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
           { "@type": "ListItem", position: 2, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
         ],
       },
@@ -585,7 +585,7 @@ ${sidebarRowsHtml}
     topbarSearchHtml,
     topbarRightHtml: `<a href="#seo-guide" class="sr-topbar-link mono">算法與 FAQ ↓</a>`,
     breadcrumbs: [
-      { name: "PTT 聚合", href: "/ptt/" },
+      { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "電子票券交易" },
     ],
     h1: "PTT e-coupon 電子票券即時庫存與歷史價格行情",

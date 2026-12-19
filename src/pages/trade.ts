@@ -53,7 +53,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
           { "@type": "ListItem", position: 2, name: "二手交易列表", item: `${SITE_ORIGIN}/ptt/trade/` },
         ],
       },
@@ -195,7 +195,7 @@ ${renderPaginationBarHtml()}
       "搜尋商品、車站或賣家"
     ),
     breadcrumbs: [
-      { name: "PTT 聚合", href: "/ptt/" },
+      { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "二手交易列表" },
     ],
     h1: "PTT 二手交易列表｜地方板買賣與換物即時彙整",

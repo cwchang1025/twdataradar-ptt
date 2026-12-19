@@ -45,7 +45,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
           { "@type": "ListItem", position: 2, name: "免費贈送列表", item: `${SITE_ORIGIN}/ptt/give/` },
         ],
       },
@@ -169,7 +169,7 @@ ${renderPaginationBarHtml()}
       "搜尋贈物、車站或作者"
     ),
     breadcrumbs: [
-      { name: "PTT 聚合", href: "/ptt/" },
+      { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "免費贈送列表" },
     ],
     h1: "PTT 免費贈送列表｜地方板即時贈物彙整",

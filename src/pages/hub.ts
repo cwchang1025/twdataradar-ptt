@@ -32,7 +32,7 @@ export function renderPttHubPage(stats: MetaStats | null): string {
   const mainHtml = `  <main>
     <section class="sr-main-band" aria-label="PTT 工具入口">
       <div class="sr-container">
-        <h2 class="sr-only">PTT 跨板聚合工具清單</h2>
+        <h2 class="sr-only">PTT 跨板資訊整合工具清單</h2>
         <div class="sr-hub-grid">
           <a href="/ptt/ticket/" class="sr-hub-card">
             <div>
@@ -111,18 +111,18 @@ export function renderPttHubPage(stats: MetaStats | null): string {
   </main>`;
 
   return renderPttLayout({
-    title: "PTT 跨板即時彙整｜票券、免費贈送與二手｜TW Data Radar",
+    title: "PTT 跨板資訊整合｜票券、免費贈送與二手｜TW Data Radar",
     description:
-      "TW Data Radar 的 PTT 跨板聚合專區，整合 e-coupon 電子票券行情與全台 7 縣市 35 個地方板免費贈送、二手交易與置底集中串，提供結構化篩選與即時搜尋。",
+      "TW Data Radar 的 PTT 跨板資訊整合專區，整合 e-coupon 電子票券行情與全台 7 縣市 35 個地方板免費贈送、二手交易與置底集中串，提供結構化篩選與即時搜尋。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/`,
     jsonLd,
     activeNav: "hub",
     breadcrumbs: [],
-    h1: "PTT 跨板即時彙整",
+    h1: "PTT 跨板資訊整合",
     pageDesc:
       "集中整理分散在 PTT 各看板的電子票券買賣、地方板免費贈送與二手交易貼文，支援結構化拆單、跨板搜尋與生活圈過濾。",
     mainHtml,
-    footerLeftHtml: `        <strong>© 2026 TW Data Radar｜PTT 跨板即時彙整</strong>
+    footerLeftHtml: `        <strong>© 2026 TW Data Radar｜PTT 跨板資訊整合</strong>
         <span aria-hidden="true">·</span>
         <span>僅提供結構化索引與導流，實際交易內容請以 PTT 原文與站內信為準。</span>`,
     footerRightHtml: `        <a href="/">TW Data Radar 總入口</a>

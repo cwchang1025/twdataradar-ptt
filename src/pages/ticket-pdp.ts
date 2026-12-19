@@ -191,7 +191,7 @@ export function renderTicketPdpPage(
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
           { "@type": "ListItem", position: 2, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
           { "@type": "ListItem", position: 3, name: product.shortName, item: canonicalUrl },
         ],
@@ -304,7 +304,7 @@ export function renderTicketPdpPage(
       interactiveHref
     )}">📈 看互動曲線</a>`,
     breadcrumbs: [
-      { name: "PTT 聚合", href: "/ptt/" },
+      { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "電子票券交易", href: "/ptt/ticket/" },
       { name: product.shortName },
     ],

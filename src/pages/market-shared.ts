@@ -1138,7 +1138,7 @@ export function renderMarketSubpage(
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
           { "@type": "ListItem", position: 2, name: cfg.parentName, item: `${SITE_ORIGIN}${cfg.parentPath}` },
           { "@type": "ListItem", position: 3, name: cfg.shortName, item: canonicalUrl },
         ],
@@ -1277,7 +1277,7 @@ ${renderPaginationBarHtml()}
       cfg.parentName
     )}</a>`,
     breadcrumbs: [
-      { name: "PTT 聚合", href: "/ptt/" },
+      { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: cfg.parentName, href: cfg.parentPath },
       { name: cfg.shortName },
     ],

@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261219a";
+export const ASSET_VER = "20261219b";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -133,7 +133,7 @@ export function renderServiceUnavailable(title = "資料同步中，請稍候再
   <main class="sr-container" style="padding:48px 16px;">
     <h1>${escapeHtml(title)}</h1>
     <p>R2 資料快照目前尚未就緒或正在更新中，請於幾秒後重新整理頁面。</p>
-    <p><a href="/ptt/">返回 PTT 跨板聚合專區</a></p>
+    <p><a href="/ptt/">返回 PTT 跨板資訊整合</a></p>
   </main>
 </body>
 </html>`;
