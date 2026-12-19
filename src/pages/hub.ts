@@ -26,13 +26,6 @@ export function renderPttHubPage(stats: MetaStats | null): string {
         url: `${SITE_ORIGIN}/`,
         email: "twdataradar@gmail.com",
       },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "TW Data Radar 首頁", item: `${SITE_ORIGIN}/` },
-          { "@type": "ListItem", position: 2, name: "PTT 聚合工具", item: `${SITE_ORIGIN}/ptt/` },
-        ],
-      },
     ],
   };
 
@@ -124,20 +117,17 @@ export function renderPttHubPage(stats: MetaStats | null): string {
     canonicalUrl: `${SITE_ORIGIN}/ptt/`,
     jsonLd,
     activeNav: "hub",
-    topbarRightHtml: `<a href="/ptt/" class="sr-topbar-link" aria-current="page">PTT 總覽</a>\n        <a href="/about/" class="sr-topbar-link">關於本站</a>`,
-    breadcrumbs: [
-      { name: "首頁", href: "/" },
-      { name: "PTT 跨板即時彙整" },
-    ],
-    h1: "PTT 跨板即時彙整｜TW Data Radar",
+    breadcrumbs: [],
+    h1: "PTT 跨板即時彙整",
     pageDesc:
       "集中整理分散在 PTT 各看板的電子票券買賣、地方板免費贈送與二手交易貼文，支援結構化拆單、跨板搜尋與生活圈過濾。",
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar｜PTT 跨板即時彙整</strong>
         <span aria-hidden="true">·</span>
         <span>僅提供結構化索引與導流，實際交易內容請以 PTT 原文與站內信為準。</span>`,
-    footerRightHtml: `        <a href="/">回 TW Data Radar 首頁</a>
-        <a href="/ptt/ticket/about.html">關於與計算說明</a>
-        <a href="/ptt/ticket/privacy.html">隱私權政策</a>`,
+    footerRightHtml: `        <a href="/">TW Data Radar 總入口</a>
+        <a href="/about/">關於本站</a>
+        <a href="/ptt/ticket/about.html">計算說明</a>
+        <a href="/privacy/">隱私權政策</a>`,
   });
 }

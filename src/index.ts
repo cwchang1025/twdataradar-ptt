@@ -74,6 +74,7 @@ app.get("/ptt/give", (c) => c.redirect("/ptt/give/", 301));
 app.get("/ptt/ticket", (c) => c.redirect("/ptt/ticket/", 301));
 app.get("/ptt/trade/:slug", (c) => c.redirect(`/ptt/trade/${c.req.param("slug")}/`, 301));
 app.get("/ptt/give/:slug", (c) => c.redirect(`/ptt/give/${c.req.param("slug")}/`, 301));
+app.get("/ptt/ticket/privacy.html", (c) => c.redirect("/privacy/", 301));
 
 // R2 JSON Proxy Endpoints (edge-cached 120s)
 app.get("/ptt/data/trade.json", (c) => serveR2JsonProxy(c, R2_KEYS.trade, R2_KEYS.market));

@@ -35,7 +35,6 @@ export function renderPttSitemapXml(
     })),
     { loc: `${SITE_ORIGIN}/ptt/ticket/`, lastmod: ticketMod, changefreq: "hourly", priority: "1.0" },
     { loc: `${SITE_ORIGIN}/ptt/ticket/about.html`, lastmod: today, changefreq: "monthly", priority: "0.4" },
-    { loc: `${SITE_ORIGIN}/ptt/ticket/privacy.html`, lastmod: today, changefreq: "monthly", priority: "0.4" },
     ...STANDARD_PRODUCTS_CATALOG.map((p) => ({
       loc: `${SITE_ORIGIN}/ptt/ticket/p/${p.id}.html`,
       lastmod: ticketMod,
@@ -61,7 +60,6 @@ export function renderTicketSitemapXml(stats: MetaStats | null): string {
   const entries = [
     { loc: `${SITE_ORIGIN}/ptt/ticket/`, lastmod: ticketMod, changefreq: "hourly", priority: "1.0" },
     { loc: `${SITE_ORIGIN}/ptt/ticket/about.html`, lastmod: today, changefreq: "monthly", priority: "0.4" },
-    { loc: `${SITE_ORIGIN}/ptt/ticket/privacy.html`, lastmod: today, changefreq: "monthly", priority: "0.4" },
     ...STANDARD_PRODUCTS_CATALOG.map((p) => ({
       loc: `${SITE_ORIGIN}/ptt/ticket/p/${p.id}.html`,
       lastmod: ticketMod,

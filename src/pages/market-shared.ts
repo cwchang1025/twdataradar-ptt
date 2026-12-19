@@ -1138,10 +1138,9 @@ export function renderMarketSubpage(
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "TW Data Radar 首頁", item: `${SITE_ORIGIN}/` },
-          { "@type": "ListItem", position: 2, name: "PTT 聚合工具", item: `${SITE_ORIGIN}/ptt/` },
-          { "@type": "ListItem", position: 3, name: cfg.parentName, item: `${SITE_ORIGIN}${cfg.parentPath}` },
-          { "@type": "ListItem", position: 4, name: cfg.shortName, item: canonicalUrl },
+          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 2, name: cfg.parentName, item: `${SITE_ORIGIN}${cfg.parentPath}` },
+          { "@type": "ListItem", position: 3, name: cfg.shortName, item: canonicalUrl },
         ],
       },
     ],
@@ -1278,7 +1277,6 @@ ${renderPaginationBarHtml()}
       cfg.parentName
     )}</a>`,
     breadcrumbs: [
-      { name: "首頁", href: "/" },
       { name: "PTT 聚合", href: "/ptt/" },
       { name: cfg.parentName, href: cfg.parentPath },
       { name: cfg.shortName },
@@ -1291,8 +1289,9 @@ ${renderPaginationBarHtml()}
         <span aria-hidden="true">·</span>
         <span>自動彙整全台 ${(payload.BOARDS || []).length || 35} 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
     footerRightHtml: `        ${showCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
-        <a href="/ptt/">PTT 總覽</a>
-        <a href="/about/">關於本站</a>`,
+        <a href="/">TW Data Radar 總入口</a>
+        <a href="/about/">關於本站</a>
+        <a href="/privacy/">隱私權政策</a>`,
     modalsHtml: `${renderMarketFilterPanels(
       cfg.scope,
       cfg.defaultCity || "all",

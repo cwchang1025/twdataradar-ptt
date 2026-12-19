@@ -279,9 +279,8 @@ export function renderTicketMainPage(
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "TW Data Radar 首頁", item: `${SITE_ORIGIN}/` },
-          { "@type": "ListItem", position: 2, name: "PTT 聚合工具", item: `${SITE_ORIGIN}/ptt/` },
-          { "@type": "ListItem", position: 3, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
+          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 2, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
         ],
       },
       {
@@ -452,7 +451,7 @@ ${sidebarRowsHtml}
           </ul>
           <div class="guide-mini-links">
             <a href="about.html">計算方法與免責聲明 →</a>
-            <a href="privacy.html">隱私權政策 →</a>
+            <a href="/privacy/">隱私權政策 →</a>
           </div>
         </div>
 
@@ -586,7 +585,6 @@ ${sidebarRowsHtml}
     topbarSearchHtml,
     topbarRightHtml: `<a href="#seo-guide" class="sr-topbar-link mono">算法與 FAQ ↓</a>`,
     breadcrumbs: [
-      { name: "首頁", href: "/" },
       { name: "PTT 聚合", href: "/ptt/" },
       { name: "電子票券交易" },
     ],
@@ -596,9 +594,10 @@ ${sidebarRowsHtml}
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
         <span>資料由自動化排程每 30 分鐘同步並過濾極端離群值，實際庫存與價格請以 PTT 原文站內信為準。</span>`,
-    footerRightHtml: `        <a href="./">即時行情首頁</a>
-        <a href="about.html">關於本站與計算說明</a>
-        <a href="privacy.html">隱私權政策</a>
+    footerRightHtml: `        <a href="/">TW Data Radar 總入口</a>
+        <a href="/about/">關於本站</a>
+        <a href="about.html">計算說明</a>
+        <a href="/privacy/">隱私權政策</a>
         <a href="mailto:twdataradar@gmail.com">twdataradar@gmail.com</a>
         <span class="sr-kbd-hint mono">按 <kbd>/</kbd> 快速搜尋</span>`,
     modalsHtml,

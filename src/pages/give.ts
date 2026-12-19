@@ -45,9 +45,8 @@ export function renderGiveMainPage(payload: MarketPayload): string {
       {
         "@type": "BreadcrumbList",
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "TW Data Radar 首頁", item: `${SITE_ORIGIN}/` },
-          { "@type": "ListItem", position: 2, name: "PTT 聚合工具", item: `${SITE_ORIGIN}/ptt/` },
-          { "@type": "ListItem", position: 3, name: "免費贈送列表", item: `${SITE_ORIGIN}/ptt/give/` },
+          { "@type": "ListItem", position: 1, name: "PTT 聚合", item: `${SITE_ORIGIN}/ptt/` },
+          { "@type": "ListItem", position: 2, name: "免費贈送列表", item: `${SITE_ORIGIN}/ptt/give/` },
         ],
       },
       {
@@ -170,7 +169,6 @@ ${renderPaginationBarHtml()}
       "搜尋贈物、車站或作者"
     ),
     breadcrumbs: [
-      { name: "首頁", href: "/" },
       { name: "PTT 聚合", href: "/ptt/" },
       { name: "免費贈送列表" },
     ],
@@ -181,8 +179,9 @@ ${renderPaginationBarHtml()}
         <span aria-hidden="true">·</span>
         <span>自動彙整各地方板及置底集中串，自動遮蔽個人電話與 LINE ID，聯絡請一律返回 PTT 站內信。</span>`,
     footerRightHtml: `        <a href="/ptt/trade/#board-rules">地方板規則</a>
-        <a href="/ptt/">PTT 總覽</a>
+        <a href="/">TW Data Radar 總入口</a>
         <a href="/about/">關於本站</a>
+        <a href="/privacy/">隱私權政策</a>
         <span class="sr-kbd-hint mono">按 <kbd>/</kbd> 快速搜尋</span>`,
     modalsHtml: `${renderMarketFilterPanels("give", "all", payload, giveItems.length)}\n${renderMarketModalAndToast()}`,
     scriptsHtml,

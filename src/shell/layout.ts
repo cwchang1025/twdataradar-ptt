@@ -56,9 +56,9 @@ export function renderPttLayout(opts: PttLayoutOptions): string {
         <span aria-hidden="true">·</span>
         <span>僅提供公開資訊結構化索引，交易請一律返回 PTT 原文站內信聯繫。</span>`;
 
-  const defaultFooterRight = `        <a href="/ptt/">PTT 總覽</a>
+  const defaultFooterRight = `        <a href="/">TW Data Radar 總入口</a>
         <a href="/about/">關於本站</a>
-        <a href="/ptt/ticket/privacy.html">隱私權政策</a>
+        <a href="/privacy/">隱私權政策</a>
         <a href="mailto:twdataradar@gmail.com">twdataradar@gmail.com</a>`;
 
   const sharedThemeScript =
@@ -116,12 +116,11 @@ ${extraCssLinks}
   <header class="sr-topbar">
     <div class="sr-container sr-topbar-inner">
       <div class="sr-topbar-left">
-        <a href="/" class="sr-brand">
+        <a href="/ptt/" class="sr-brand">
           <span class="sr-brand-dot" aria-hidden="true"></span>
-          <span>TW Data Radar</span>
+          <span>PTT 聚合</span>
         </a>
-        <nav class="sr-nav" id="sr-nav" aria-label="主要導覽">
-          <a href="/" class="sr-nav-link">首頁</a>
+        <nav class="sr-nav" id="sr-nav" aria-label="PTT 聚合導覽">
           ${navLink("ticket", "/ptt/ticket/", "電子票券")}
           ${navLink("give", "/ptt/give/", "免費贈送")}
           ${navLink("trade", "/ptt/trade/", "二手交易")}
@@ -153,12 +152,15 @@ ${opts.topbarSearchHtml ? opts.topbarSearchHtml : ""}
   <section class="sr-subheader" aria-label="頁面標題">
     <div class="sr-container sr-subheader-inner">
       <div class="sr-subheader-left">
-        <nav class="sr-breadcrumb" aria-label="麵包屑導覽">
+${
+  opts.breadcrumbs.length > 0
+    ? `        <nav class="sr-breadcrumb" aria-label="麵包屑導覽">
           <ol>
 ${breadcrumbItems}
           </ol>
-        </nav>
-        ${opts.h1 ? `<h1 class="sr-page-title">${escapeHtml(opts.h1)}</h1>` : ""}
+        </nav>\n`
+    : ""
+}        ${opts.h1 ? `<h1 class="sr-page-title">${escapeHtml(opts.h1)}</h1>` : ""}
         ${opts.pageDesc ? `<p class="sr-page-desc">${escapeHtml(opts.pageDesc)}</p>` : ""}
       </div>
 ${opts.subheaderRightHtml ? opts.subheaderRightHtml : ""}
