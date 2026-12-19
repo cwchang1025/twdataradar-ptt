@@ -16,6 +16,7 @@ import {
   renderMarketSubpage,
   renderPaginationBarHtml,
   renderPerPageSelectHtml,
+  renderSortSelectHtml,
   renderStaticItemCard,
 } from "./market-shared";
 
@@ -101,6 +102,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
         </div>
 
         <div class="toolbar-right">
+${renderSortSelectHtml()}
 ${renderPerPageSelectHtml()}
 
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">

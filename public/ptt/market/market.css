@@ -1730,6 +1730,7 @@ select {
 .view-list .list-price-bar .price-text {
   font-size: 16.5px;
   white-space: nowrap;
+  margin-left: auto;
 }
 
 .view-list .card-price-row {
@@ -2731,7 +2732,7 @@ select {
 .filter-bar-scroll {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -2797,7 +2798,7 @@ select {
   height: 18px;
   background: var(--border);
   flex-shrink: 0;
-  margin: 0 2px;
+  margin: 0 4px;
 }
 
 .market-filter-bar .intent-tabs {
@@ -3422,6 +3423,17 @@ select {
   flex-wrap: wrap;
 }
 
+.market-main-area .toolbar-right .filter-bar-sort {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 .market-filter-aside {
   width: 260px;
   flex-shrink: 0;
@@ -3889,18 +3901,44 @@ select {
   z-index: 2;
   padding: 2px 7px;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.35;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px;
   pointer-events: none;
+  max-width: calc(50% - 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.board-tag-overlay.is-pinned {
-  color: var(--warn);
-  background: var(--warn-soft);
-  border-color: var(--warn-border);
+.swap-tag-overlay {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #ffffff;
+  background: #c2410c;
+  border: 1px solid rgba(154, 52, 18, 0.45);
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .swap-tag-overlay {
+  background: #c2410c;
+  color: #ffffff;
+  border-color: rgba(251, 146, 60, 0.55);
+}
+
+.market-main-area .view-list .swap-tag-overlay {
+  display: none;
 }
 
 .market-main-area .view-card .card-body {
@@ -3925,6 +3963,16 @@ select {
 .market-main-area .view-card .item-card:not(.ssg-card) > .card-price-row {
   padding: 6px 14px 0;
   align-self: start;
+  align-items: center;
+}
+
+.card-condition-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .market-main-area .view-card .item-card:not(.ssg-card) > .card-meta-pills {
@@ -4603,6 +4651,10 @@ select {
     flex-wrap: nowrap;
   }
 
+  .market-main-area .toolbar-right > .filter-bar-sort {
+    display: none;
+  }
+
   .market-main-area .per-page-select {
     height: 32px;
     font-size: 12.5px;
@@ -4646,7 +4698,8 @@ select {
     flex-shrink: 0;
   }
 
-  .market-main-area .view-list .board-tag-overlay {
+  .market-main-area .view-list .board-tag-overlay,
+  .market-main-area .view-list .swap-tag-overlay {
     display: none;
   }
 
@@ -4749,6 +4802,13 @@ select {
   .market-main-area .view-card .board-tag-overlay {
     top: 6px;
     left: 6px;
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  .market-main-area .view-card .swap-tag-overlay {
+    top: 6px;
+    right: 6px;
     padding: 1px 5px;
     font-size: 10px;
   }

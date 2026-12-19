@@ -509,6 +509,14 @@ export function formatMeetupSpots(spots: string[] | undefined | null, sep = "、
   return hasDetailNote ? `${joined}（細址站內信約）` : joined;
 }
 
+export function renderSortSelectHtml(): string {
+  return `          <select id="sort-select" class="sort-select filter-bar-sort" aria-label="排序方式">
+            <option value="newest">最新刊登</option>
+            <option value="price-asc">價格由低到高</option>
+            <option value="price-desc">價格由高到低</option>
+          </select>`;
+}
+
 export function renderPerPageSelectHtml(): string {
   return `          <select id="per-page-select" class="per-page-select sort-select" aria-label="每頁顯示筆數">
             <option value="24" selected>24 筆/頁</option>
@@ -570,10 +578,19 @@ export function renderStaticItemCard(
           .map((m) => `🚆 ${escapeHtml(formatTransitLabel(m))}`)
           .join(" ");
   const priceText = formatPriceDisplay(item);
-  const sourceBadge =
-    item.sourceType === "pinned_push"
-      ? `<span class="source-tag source-pinned">📌 置底推文</span>`
-      : `<span class="source-tag">${escapeHtml(formatPlaceText((item.boards || [])[0] || ""))}</span>`;
+  const primaryCity = Array.isArray(item.cities) && item.cities[0] ? item.cities[0] : "";
+  const cityShort = primaryCity ? CITY_SHORT[primaryCity] || primaryCity : "";
+  const sourceBadge = cityShort
+    ? `<span class="source-tag">${escapeHtml(cityShort)}</span>`
+    : "";
+  const intentBadge =
+    item.intent === "sell"
+      ? ""
+      : `<span class="intent-badge ${intentInfo.cls}">${intentInfo.label}</span>`;
+  const conditionText = String(item.condition || "").trim();
+  const conditionChip = conditionText
+    ? `<span class="condition-chip">${escapeHtml(conditionText)}</span>`
+    : "";
 
   let meetupBoxHtml: string;
   if (isOnline) {
@@ -599,14 +616,14 @@ export function renderStaticItemCard(
     `<article class="item-card ssg-card">` +
     `<div class="card-body">` +
     `<div class="card-top-row">` +
-    `<span class="intent-badge ${intentInfo.cls}">${intentInfo.label}</span>` +
+    `${intentBadge}` +
     `${sourceBadge}` +
     `<span class="cat-badge">${escapeHtml(item.category || "生活雜物")}</span>` +
     `</div>` +
     `<div class="card-title">${escapeHtml(item.title)}</div>` +
     `${meetupBoxHtml}` +
     `<div class="card-price-row">` +
-    `<span class="condition-chip">${escapeHtml(item.condition || "二手")}</span>` +
+    `${conditionChip}` +
     `<strong class="card-price num">${escapeHtml(priceText)}</strong>` +
     `</div>` +
     `<div class="card-footer-row">` +
@@ -724,19 +741,11 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
         </div>
         <span class="filter-bar-sep" aria-hidden="true"></span>\n`;
 
-  const sortSelectHtml = isGive
-    ? ""
-    : `        <select id="sort-select" class="sort-select filter-bar-sort" aria-label="排序方式">
-          <option value="newest">最新刊登</option>
-          <option value="price-asc">價格由低到高</option>
-          <option value="price-desc">價格由高到低</option>
-        </select>\n`;
-
   return `  <section class="market-filter-bar" id="market-filter-bar" aria-label="篩選條件">
     <div class="sr-container filter-bar-inner">
       <div class="filter-bar-scroll-wrap" id="filter-bar-scroll-wrap">
         <div class="filter-bar-scroll" id="filter-bar-scroll">
-        <button
+${intentTabsHtml}        <button
           type="button"
           id="location-filter-btn"
           class="filter-pill-btn ${hasDefaultCity ? "is-active" : ""}"
@@ -747,6 +756,20 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
           <span id="location-filter-label">${escapeHtml(cityLabel)}</span>
           <span class="filter-pill-caret" aria-hidden="true">▾</span>
         </button>
+
+        <button
+          type="button"
+          id="category-filter-btn"
+          class="filter-pill-btn ${hasDefaultCategory ? "is-active" : ""}"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="category-panel"
+        >
+          <span id="category-filter-label">${escapeHtml(catLabel)}</span>
+          <span class="filter-pill-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <span class="filter-bar-sep" aria-hidden="true"></span>
 
         <button
           type="button"
@@ -764,18 +787,6 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
 
         <span class="filter-bar-sep" aria-hidden="true"></span>
 
-${intentTabsHtml}        <button
-          type="button"
-          id="category-filter-btn"
-          class="filter-pill-btn ${hasDefaultCategory ? "is-active" : ""}"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-controls="category-panel"
-        >
-          <span id="category-filter-label">${escapeHtml(catLabel)}</span>
-          <span class="filter-pill-caret" aria-hidden="true">▾</span>
-        </button>
-
         <button
           type="button"
           id="more-filter-btn"
@@ -788,8 +799,7 @@ ${intentTabsHtml}        <button
           <span id="more-filter-badge" class="filter-pill-badge num hidden">0</span>
           <span class="filter-pill-caret" aria-hidden="true">▾</span>
         </button>
-
-${sortSelectHtml}        </div>
+        </div>
       </div>
       <button type="button" id="reset-filters-btn" class="filter-reset-btn hidden">重設</button>
     </div>
@@ -1209,7 +1219,7 @@ export function renderMarketSubpage(
           <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
         </div>
         <div class="toolbar-right">
-${renderPerPageSelectHtml()}
+${isGive ? "" : `${renderSortSelectHtml()}\n`}${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
             <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
             <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>

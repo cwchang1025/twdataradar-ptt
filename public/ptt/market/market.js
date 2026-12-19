@@ -1208,6 +1208,10 @@
     const intentMeta = INTENT_META[item.intent] || INTENT_META.sell;
     const siblings = getPostSiblings(item.postId);
     const siblingCount = item.sourceType === "article" ? siblings.length - 1 : 0;
+    const itemCities = getItemCities(item);
+    const primaryCity = itemCities[0] || "";
+    const cityLabel = primaryCity ? CITY_SHORT[primaryCity] || primaryCity : "";
+    const conditionText = String(item.condition || "").trim();
     const isPinned = item.sourceType === "pinned_push";
     const firstBoard = BOARD_BY_ID[item.boards[0]];
     const boardShort = formatPlaceText(firstBoard ? firstBoard.short : item.boards[0] || "");
@@ -1227,6 +1231,8 @@
       siblingCount,
       isPinned,
       sourceText,
+      cityLabel,
+      conditionText,
       priceDisplay,
       priceClass,
       hasImg,
@@ -1247,10 +1253,9 @@
   function renderCardItem(item, index) {
     const {
       post,
-      intentMeta,
       siblingCount,
-      isPinned,
-      sourceText,
+      cityLabel,
+      conditionText,
       priceDisplay,
       priceClass,
       hasImg,
@@ -1263,7 +1268,8 @@
 
     const mediaHtml = `<div class="card-media" data-open-item="${item.id}">
         ${mediaContent}
-        <span class="board-tag-overlay num ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
+        ${cityLabel ? `<span class="board-tag-overlay">${escapeHtml(cityLabel)}</span>` : ""}
+        ${item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : ""}
         ${renderStatusRibbon(item.status)}
         ${
           hasImg && item.images.length > 1
@@ -1274,12 +1280,13 @@
 
     const nonMeetupLabel = getNonMeetupLabel(item);
     const spotsCompact = formatMeetupSpots(item.meetupSpots || [], "／");
-    const primaryPlace = nonMeetupLabel
-      ? nonMeetupLabel
-      : item.mrtStations && item.mrtStations.length > 0
-      ? formatTransitLabel(item.mrtStations[0])
-      : spotsCompact || districtAlt;
-    const compactMetaText = `${primaryPlace} · ${item.condition || "二手"}`;
+    const primaryPlace = String(
+      nonMeetupLabel
+        ? nonMeetupLabel
+        : item.mrtStations && item.mrtStations.length > 0
+        ? formatTransitLabel(item.mrtStations[0])
+        : spotsCompact || districtAlt
+    ).trim();
 
     return `
       <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${item.id}">
@@ -1292,13 +1299,17 @@
         <div class="card-price-row">
           <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
           ${
-            item.intent === "free"
-              ? ""
-              : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
+            conditionText
+              ? `<span class="condition-chip card-condition-chip">${escapeHtml(conditionText)}</span>`
+              : ""
           }
         </div>
         <div class="card-meta-pills">
-          <span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(compactMetaText)}">${escapeHtml(compactMetaText)}</span>
+          ${
+            primaryPlace
+              ? `<span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(primaryPlace)}">${escapeHtml(primaryPlace)}</span>`
+              : ""
+          }
           ${
             item.pickupConstraints
               ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
@@ -1329,8 +1340,8 @@
       post,
       intentMeta,
       siblingCount,
-      isPinned,
-      sourceText,
+      cityLabel,
+      conditionText,
       priceDisplay,
       priceClass,
       hasImg,
@@ -1355,8 +1366,16 @@
         <div class="card-body">
           <div class="list-top-meta">
             <div class="list-top-badges">
-              <span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>
-              <span class="source-badge ${isPinned ? "is-pinned" : ""}">${escapeHtml(sourceText)}</span>
+              ${
+                item.intent === "sell"
+                  ? ""
+                  : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
+              }
+              ${
+                cityLabel
+                  ? `<span class="source-badge">${escapeHtml(cityLabel)}</span>`
+                  : ""
+              }
               ${
                 item.status === "closed"
                   ? `<span class="list-status-pill is-closed">已結束</span>`
@@ -1381,7 +1400,11 @@
           ${renderMeetupBox(item)}
 
           <div class="list-price-bar">
-            <span class="condition-chip">${escapeHtml(item.condition || "二手")}</span>
+            ${
+              conditionText
+                ? `<span class="condition-chip">${escapeHtml(conditionText)}</span>`
+                : ""
+            }
             <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
           </div>
 
