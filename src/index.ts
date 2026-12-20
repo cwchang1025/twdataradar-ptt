@@ -89,18 +89,21 @@ app.get("/ptt/sitemap.xml", (c) =>
   withEdgeCache(c, async () => {
     const [stats, market] = await Promise.all([
       readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats),
-      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.trade, R2_KEYS.market),
+      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market, R2_KEYS.trade),
     ]);
     const activeCities = market?.BOARDS
       ? getActiveCitiesFromBoards(market.BOARDS)
       : null;
-    return new Response(renderPttSitemapXml(stats, activeCities), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/xml; charset=utf-8",
-        "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600",
-      },
-    });
+    return new Response(
+      renderPttSitemapXml(stats, activeCities, market?.ITEMS ?? null),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml; charset=utf-8",
+          "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=600",
+        },
+      }
+    );
   })
 );
 

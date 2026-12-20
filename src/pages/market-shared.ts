@@ -1275,7 +1275,9 @@ ${renderPaginationBarHtml()}
     title: cfg.title,
     description: metaDesc,
     canonicalUrl,
-    robots: isUnenabledCity ? "noindex, follow" : undefined,
+    // Empty pages stay out of the index (and sitemap) until data returns.
+    robots:
+      isUnenabledCity || activeItems.length === 0 ? "noindex, follow" : undefined,
     jsonLd,
     activeNav: cfg.scope,
     extraStyles: ["/ptt/market/market.css"],

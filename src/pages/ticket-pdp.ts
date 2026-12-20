@@ -296,6 +296,10 @@ export function renderTicketPdpPage(
     title: pageTitle,
     description: metaDesc,
     canonicalUrl,
+    // No offers and no price history means a thin page; keep it out of
+    // the index until either returns.
+    robots:
+      availableOffers.length === 0 && !s7 ? "noindex, follow" : undefined,
     ogImage: `${SITE_ORIGIN}/ptt/ticket/og-cover.png`,
     jsonLd,
     activeNav: "ticket",

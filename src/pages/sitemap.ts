@@ -1,7 +1,7 @@
 import { STANDARD_PRODUCTS_CATALOG } from "../data/products";
 import { SITE_ORIGIN, taiwanNowParts } from "../lib/r2";
-import type { MetaStats } from "../types";
-import { MARKET_SEO_PAGES } from "./market-shared";
+import type { MarketItem, MetaStats } from "../types";
+import { getActiveMarketItems, MARKET_SEO_PAGES } from "./market-shared";
 
 function toDateOnly(iso: string | undefined, fallback: string): string {
   if (!iso) return fallback;
@@ -11,16 +11,22 @@ function toDateOnly(iso: string | undefined, fallback: string): string {
 
 export function renderPttSitemapXml(
   stats: MetaStats | null,
-  activeCities: Set<string> | null = null
+  activeCities: Set<string> | null = null,
+  marketItems: MarketItem[] | null = null
 ): string {
   const today = taiwanNowParts().dateStr;
   const marketMod = toDateOnly(stats?.lastMarketSync, today);
-  const ticketMod = toDateOnly(stats?.lastTicketSync, today);
 
   const visibleMarketPages = MARKET_SEO_PAGES.filter((p) => {
-    if (!p.defaultCity) return true;
-    if (!activeCities || activeCities.size === 0) return false;
-    return activeCities.has(p.defaultCity);
+    if (p.defaultCity) {
+      if (!activeCities || activeCities.size === 0) return false;
+      if (!activeCities.has(p.defaultCity)) return false;
+    }
+    // Skip pages with no active items; they render noindex until data returns.
+    if (marketItems && getActiveMarketItems(marketItems, p.filter).length === 0) {
+      return false;
+    }
+    return true;
   });
 
   const entries: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
@@ -33,14 +39,8 @@ export function renderPttSitemapXml(
       changefreq: "hourly",
       priority: "0.8",
     })),
-    { loc: `${SITE_ORIGIN}/ptt/ticket/`, lastmod: ticketMod, changefreq: "hourly", priority: "1.0" },
-    { loc: `${SITE_ORIGIN}/ptt/ticket/about.html`, lastmod: today, changefreq: "monthly", priority: "0.4" },
-    ...STANDARD_PRODUCTS_CATALOG.map((p) => ({
-      loc: `${SITE_ORIGIN}/ptt/ticket/p/${p.id}.html`,
-      lastmod: ticketMod,
-      changefreq: "daily",
-      priority: "0.8",
-    })),
+    // Ticket URLs live only in /ptt/ticket/sitemap.xml to avoid duplicates
+    // across the sitemaps referenced by the portal sitemap index.
   ];
 
   const urlsXml = entries
