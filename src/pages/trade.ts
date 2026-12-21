@@ -23,10 +23,8 @@ import {
 export function renderTradeMainPage(payload: MarketPayload): string {
   const tradeItems = getActiveMarketItems(
     payload.ITEMS || [],
-    (it) => it.intent === "sell" || it.intent === "swap"
+    (it) => it.intent === "sell"
   );
-  const sellCount = tradeItems.filter((it) => it.intent === "sell").length;
-  const swapCount = tradeItems.filter((it) => it.intent === "swap").length;
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
@@ -78,7 +76,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   const subheaderRightHtml = `      <div class="sr-subheader-right">
         <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 7} 縣市共 ${boards.length || 35} 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
-          <span><strong class="num" id="header-active-count">${tradeItems.length}</strong> 件販售／換物中</span>
+          <span><strong class="num" id="header-active-count">${tradeItems.length}</strong> 件販售中</span>
           <span class="status-sep" aria-hidden="true">·</span>
           <span class="status-sync" id="header-sync-time">${escapeHtml(syncDisplay)}</span>
         </div>
@@ -88,8 +86,6 @@ export function renderTradeMainPage(payload: MarketPayload): string {
     scope: "trade",
     defaultCity: "all",
     totalCount: tradeItems.length,
-    sellCount,
-    swapCount,
   });
 
   const mainHtml = `${filterBarHtml}
@@ -166,10 +162,10 @@ ${renderPaginationBarHtml()}
         <h3>依縣市與熱門交易分類專頁瀏覽</h3>
         <div class="seo-chip-links">
           ${renderActiveCityLinksHtml("trade", activeCities)}
-          <a href="/ptt/trade/swap/">以物易物／換飲料</a>
           <a href="/ptt/trade/3c/">3C／影音商品</a>
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
+          <a href="/ptt/swap/">看全部以物易物 →</a>
           <a href="/ptt/give/">看全部免費贈送 →</a>
         </div>
       </div>
@@ -185,9 +181,9 @@ ${renderPaginationBarHtml()}
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
-    title: "PTT 二手交易列表｜地方板買賣與換物｜TW Data Radar",
+    title: "PTT 二手交易列表｜地方板買賣即時彙整｜TW Data Radar",
     description:
-      "彙整 PTT 各地方板的二手出售與以物易物貼文及置底集中串，支援依金額排序、生活圈行政區複選、車站搜尋與過濾多板商業賣家。",
+      "彙整 PTT 各地方板的二手出售貼文及置底集中串，支援依金額排序、生活圈行政區複選、車站搜尋與過濾多板商業賣家。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/trade/`,
     jsonLd,
     activeNav: "trade",
@@ -200,7 +196,7 @@ ${renderPaginationBarHtml()}
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "二手交易列表" },
     ],
-    h1: "PTT 二手交易列表｜地方板買賣與換物即時彙整",
+    h1: "PTT 二手交易列表｜地方板二手買賣即時彙整",
     subheaderRightHtml,
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>

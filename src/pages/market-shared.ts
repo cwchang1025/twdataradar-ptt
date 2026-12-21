@@ -6,6 +6,7 @@ import type {
   MarketItem,
   MarketPayload,
   MarketPost,
+  MarketScope,
 } from "../types";
 
 export interface RegionGroupDef {
@@ -20,16 +21,19 @@ export interface CityMetaDef {
   short: string;
   regionId: string;
   tradeTitle: string;
+  swapTitle: string;
   giveTitle: string;
   tradeSummary: string;
+  swapSummary: string;
   giveSummary: string;
   tradeIntro: string;
+  swapIntro: string;
   giveIntro: string;
 }
 
 export interface MarketSeoPageConfig {
   slug: string;
-  scope: "trade" | "give";
+  scope: MarketScope;
   parentName: string;
   parentPath: string;
   shortName: string;
@@ -39,7 +43,6 @@ export interface MarketSeoPageConfig {
   intro: string;
   defaultCity?: string;
   defaultCategory?: string;
-  defaultIntent?: string;
   includeCityRules?: boolean;
   filter: (it: MarketItem) => boolean;
 }
@@ -59,12 +62,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "taipei",
     short: "台北",
     regionId: "north-core",
-    tradeTitle: "台北市二手交易｜PTT 台北 13 板買賣換物｜TW Data Radar",
+    tradeTitle: "台北市二手交易｜PTT 台北 13 板二手買賣｜TW Data Radar",
+    swapTitle: "台北市以物易物｜PTT 台北 13 板換物交換｜TW Data Radar",
     giveTitle: "台北市免費贈送｜PTT 台北 13 板即時贈物｜TW Data Radar",
-    tradeSummary: "集中收錄台北 13 個地方板二手買賣與以物易物，支援捷運站與行政區快篩。",
+    tradeSummary: "集中收錄台北 13 個地方板二手出售，支援捷運站與行政區快篩。",
+    swapSummary: "彙整台北 13 個地方板換飲料、衛生紙與生活用品交換貼文，支援捷運站快篩。",
     giveSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
     tradeIntro:
-      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售與以物易物物件，自動拆解一文多賣並過濾多板商業帳號。",
+      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售物件，自動拆解一文多賣並過濾多板商業帳號。",
+    swapIntro:
+      "彙整 PTT 台北市 13 個地方板的以物易物、換飲料、衛生紙與生活用品互惠交換貼文與置底推文，清楚標示面交路名與鄰近捷運站點。",
     giveIntro:
       "跨板追蹤 PTT 台北市 13 個地方板的免費贈送文章與置底集中串推文，自動過濾已贈出貼文並標示面交路名、鄰近捷運站與自取注意事項。",
   },
@@ -73,12 +80,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "new-taipei",
     short: "新北",
     regionId: "north-core",
-    tradeTitle: "新北市二手交易｜PTT 新北 16 板買賣換物｜TW Data Radar",
+    tradeTitle: "新北市二手交易｜PTT 新北 16 板二手買賣｜TW Data Radar",
+    swapTitle: "新北市以物易物｜PTT 新北 16 板換物交換｜TW Data Radar",
     giveTitle: "新北市免費贈送｜PTT 新北 16 板即時贈物｜TW Data Radar",
-    tradeSummary: "收錄板橋雙和新店淡水林口汐止等新北 16 板二手買賣與置底推文，快速篩選。",
+    tradeSummary: "收錄板橋雙和新店淡水林口汐止等新北 16 板二手出售與置底推文，快速篩選。",
+    swapSummary: "彙整板橋雙和新店三重蘆洲淡水等新北 16 板換飲料與生活用品交換貼文。",
     giveSummary: "追蹤板橋雙和新店三重蘆洲淡水等新北 16 板免費贈送，快速找生活圈自取物。",
     tradeIntro:
-      "集中收錄 PTT 新北市 16 個地方板（板橋、雙和、新店、新莊、三重蘆洲、淡水、林口、汐止、土城、三峽、樹林、泰山、五股八里、東北角、北海岸與深石坪）的二手買賣與置底集中串推文，支援捷運站與行政區快篩。",
+      "集中收錄 PTT 新北市 16 個地方板（板橋、雙和、新店、新莊、三重蘆洲、淡水、林口、汐止、土城、三峽、樹林、泰山、五股八里、東北角、北海岸與深石坪）的二手出售與置底集中串推文，支援捷運站與行政區快篩。",
+    swapIntro:
+      "跨板彙整 PTT 新北市 16 個地方板的以物易物與交換貼文，涵蓋板橋、雙和、新店、新莊、三重蘆洲、淡水、汐止、林口等區域，支援捷運站與行政區快篩。",
     giveIntro:
       "跨板追蹤 PTT 新北市 16 個地方板的免費贈物文章與置底推文，涵蓋板橋、雙和、新店、新莊、三重蘆洲、淡水、汐止、林口與東北角／北海岸，快速找尋生活圈免費自取物。",
   },
@@ -87,12 +98,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "keelung",
     short: "基隆",
     regionId: "north-core",
-    tradeTitle: "基隆市二手交易｜PTT 基隆板買賣換物｜TW Data Radar",
+    tradeTitle: "基隆市二手交易｜PTT 基隆板二手買賣｜TW Data Radar",
+    swapTitle: "基隆市以物易物｜PTT 基隆板換物交換｜TW Data Radar",
     giveTitle: "基隆市免費贈送｜PTT 基隆板即時贈物｜TW Data Radar",
-    tradeSummary: "集中收錄 PTT 基隆板二手買賣與換物貼文，支援金額排序與行政區細篩。",
+    tradeSummary: "集中收錄 PTT 基隆板二手出售貼文，支援金額排序與行政區細篩。",
+    swapSummary: "整理 PTT 基隆板換飲料、衛生紙與生活用品交換貼文，標註行政區與車站。",
     giveSummary: "追蹤 PTT 基隆板免費贈送貼文，自動排除已贈出並整理自取與可寄送條件。",
     tradeIntro:
-      "集中收錄 PTT 基隆板（Keelung）的二手出售與以物易物貼文，自動拆解一文多賣並標註七堵、仁愛、中正等行政區與台鐵站點。",
+      "集中收錄 PTT 基隆板（Keelung）的二手出售貼文，自動拆解一文多賣並標註七堵、仁愛、中正等行政區與台鐵站點。",
+    swapIntro:
+      "整理 PTT 基隆板（Keelung）的以物易物與互惠交換貼文，標註七堵、仁愛、中正等行政區、台鐵站點與可寄送條件。",
     giveIntro:
       "即時追蹤 PTT 基隆板（Keelung）的免費贈送文章，自動排除已贈出物件並遮蔽個人電話與 LINE ID，協助快速查詢基隆在地免費自取與可寄送好物。",
   },
@@ -101,12 +116,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "taoyuan",
     short: "桃園",
     regionId: "taozhumiao",
-    tradeTitle: "桃園市二手交易｜PTT 桃園中壢買賣｜TW Data Radar",
+    tradeTitle: "桃園市二手交易｜PTT 桃園中壢二手買賣｜TW Data Radar",
+    swapTitle: "桃園市以物易物｜PTT 桃園中壢換物交換｜TW Data Radar",
     giveTitle: "桃園市免費贈送｜PTT 桃園中壢贈物｜TW Data Radar",
-    tradeSummary: "同步收錄桃園板與中壢板獨立文章與置底交易推文，支援機捷台鐵站與分區快篩。",
+    tradeSummary: "同步收錄桃園板與中壢板獨立出售文與置底交易推文，支援機捷台鐵站快篩。",
+    swapSummary: "彙整桃園板與中壢板以物易物與換飲料貼文，支援機捷與行政區快篩。",
     giveSummary: "追蹤桃園板與中壢板免費贈送與置底推文，支援機場捷運站與行政區快篩。",
     tradeIntro:
-      "同步彙整 PTT 桃園板（Taoyuan，含週末買賣文與置底交易區）及中壢板（ChungLi，含票券轉讓與置底推文）之二手出售與以物易物物件，支援機場捷運、台鐵站搜尋與行政區切換。",
+      "同步彙整 PTT 桃園板（Taoyuan，含週末買賣文與置底交易區）及中壢板（ChungLi，含置底推文）之二手出售物件，支援機場捷運、台鐵站搜尋與行政區切換。",
+    swapIntro:
+      "同步彙整 PTT 桃園板（Taoyuan）與中壢板（ChungLi）的以物易物、換飲料與衛生紙交換貼文及置底推文，支援機捷、台鐵站搜尋與行政區篩選。",
     giveIntro:
       "同步彙整 PTT 桃園板（Taoyuan）與中壢板（ChungLi）的免費贈送文章與置底推文，自動排除已贈出狀態並標註面交地點與機捷站。",
   },
@@ -115,12 +134,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "hsinchu",
     short: "新竹",
     regionId: "taozhumiao",
-    tradeTitle: "新竹二手交易｜PTT 新竹竹北買賣換物｜TW Data Radar",
+    tradeTitle: "新竹二手交易｜PTT 新竹竹北二手買賣｜TW Data Radar",
+    swapTitle: "新竹以物易物｜PTT 新竹竹北換物交換｜TW Data Radar",
     giveTitle: "新竹免費贈送｜PTT 新竹地方板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整新竹市與竹北等新竹縣鄉鎮二手買賣與以物易物，支援行政區與台鐵高鐵快篩。",
-    giveSummary: "追蹤 PTT 新竹地方板免費贈送貼文，自動排除已贈出並標註竹科與市區面交地點。",
+    tradeSummary: "彙整新竹市與竹北等新竹縣鄉鎮二手出售，支援行政區與台鐵高鐵快篩。",
+    swapSummary: "整理新竹地方板換飲料與生活用品交換貼文，標註竹科與竹北面交資訊。",
+    giveSummary: "追蹤新竹地方板免費贈送貼文，自動排除已贈出並標註竹科與市區面交地點。",
     tradeIntro:
-      "彙整 PTT 新竹地方板（Hsinchu）之二手出售、以物易物與置底交易推文，自動辨識東區、北區、竹北市等行政區與台鐵／高鐵新竹站點。",
+      "彙整 PTT 新竹地方板（Hsinchu）之二手出售與置底交易推文，自動辨識東區、北區、竹北市等行政區與台鐵／高鐵新竹站點。",
+    swapIntro:
+      "整理 PTT 新竹地方板（Hsinchu）之以物易物與交換貼文，自動辨識東區、北區、竹北市等區域與竹科周邊面交地標。",
     giveIntro:
       "即時追蹤 PTT 新竹地方板（Hsinchu）免費贈送與自取貼文，自動過濾已贈出並標示竹科、市區與竹北交界面交資訊。",
   },
@@ -129,12 +152,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "miaoli",
     short: "苗栗",
     regionId: "taozhumiao",
-    tradeTitle: "苗栗縣二手交易｜PTT 苗栗板買賣換物｜TW Data Radar",
+    tradeTitle: "苗栗縣二手交易｜PTT 苗栗板二手買賣｜TW Data Radar",
+    swapTitle: "苗栗縣以物易物｜PTT 苗栗板換物交換｜TW Data Radar",
     giveTitle: "苗栗縣免費贈送｜PTT 苗栗板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 苗栗板二手買賣與換物貼文，標註苗栗市、頭份、竹南等鄉鎮市。",
+    tradeSummary: "彙整 PTT 苗栗板二手出售貼文，標註苗栗市、頭份、竹南等鄉鎮市。",
+    swapSummary: "整理 PTT 苗栗板以物易物與交換貼文，標註頭份、竹南與苗栗市地標。",
     giveSummary: "追蹤 PTT 苗栗板免費贈送貼文，自動排除已贈出並標註面交地點與可寄送條件。",
     tradeIntro:
-      "集中整理 PTT 苗栗板（Miaoli）二手出售與以物易物資訊，自動萃取苗栗市、頭份、竹南等鄉鎮市區與車站地標。",
+      "集中整理 PTT 苗栗板（Miaoli）二手出售資訊，自動萃取苗栗市、頭份、竹南等鄉鎮市區與車站地標。",
+    swapIntro:
+      "整理 PTT 苗栗板（Miaoli）以物易物與生活用品交換資訊，標註頭份、竹南、苗栗市面交地點與可寄送條件。",
     giveIntro:
       "即時追蹤 PTT 苗栗板（Miaoli）免費贈送物件，整理頭份、竹南、苗栗市面交自取與寄送條件。",
   },
@@ -143,12 +170,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "taichung",
     short: "台中",
     regionId: "central",
-    tradeTitle: "台中市二手交易｜PTT 台中板買賣換物｜TW Data Radar",
+    tradeTitle: "台中市二手交易｜PTT 台中板二手買賣｜TW Data Radar",
+    swapTitle: "台中市以物易物｜PTT 台中板換物交換｜TW Data Radar",
     giveTitle: "台中市免費贈送｜PTT 台中板即時贈物｜TW Data Radar",
-    tradeSummary: "收錄台中板交易、商業與置底交易推文，自動拆解多品項並標示台中行政區與捷運站。",
+    tradeSummary: "收錄台中板交易、商業與置底交易推文，自動拆解多品項並標示行政區與捷運站。",
+    swapSummary: "彙整 PTT 台中板以物易物與換飲料交換貼文，標示行政區與中捷站點。",
     giveSummary: "追蹤 PTT 台中板免費贈物與置底推文，自動拆單並整理台中各區自取資訊。",
     tradeIntro:
-      "集中收錄 PTT 台中板（TaichungBun）之交易、個人商業出清、交換文與置底交易推文，自動拆解一文多賣並正規化西屯、北屯、南屯等行政區與中捷／台鐵／高鐵站點。",
+      "集中收錄 PTT 台中板（TaichungBun）之交易、個人商業出清與置底交易推文，自動拆解一文多賣並正規化西屯、北屯、南屯等行政區與中捷／台鐵／高鐵站點。",
+    swapIntro:
+      "彙整 PTT 台中板（TaichungBun）的以物易物、換飲料與衛生紙交換貼文及置底推文，正規化西屯、北屯、南屯等行政區與中捷／台鐵站點。",
     giveIntro:
       "即時追蹤 PTT 台中板（TaichungBun）的免費贈送文章與置底推文，自動排除已贈出並整理中捷站點、行政區面交地標與搬運限制。",
   },
@@ -157,12 +188,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "changhua",
     short: "彰化",
     regionId: "central",
-    tradeTitle: "彰化縣二手交易｜PTT 彰化板買賣換物｜TW Data Radar",
+    tradeTitle: "彰化縣二手交易｜PTT 彰化板二手買賣｜TW Data Radar",
+    swapTitle: "彰化縣以物易物｜PTT 彰化板換物交換｜TW Data Radar",
     giveTitle: "彰化縣免費贈送｜PTT 彰化板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 彰化板二手買賣與換物貼文，標註彰化市、員林、鹿港等鄉鎮市。",
+    tradeSummary: "彙整 PTT 彰化板二手出售貼文，標註彰化市、員林、鹿港等鄉鎮市。",
+    swapSummary: "整理 PTT 彰化板以物易物與交換貼文，標註彰化市與員林等面交地點。",
     giveSummary: "追蹤 PTT 彰化板免費贈送物件，自動排除已贈出並整理面交與可寄送資訊。",
     tradeIntro:
-      "集中收錄 PTT 彰化板（ChangHua）之二手買賣與換物貼文，支援彰化市、員林市等行政區與車站面交篩選。",
+      "集中收錄 PTT 彰化板（ChangHua）之二手出售貼文，支援彰化市、員林市等行政區與車站面交篩選。",
+    swapIntro:
+      "整理 PTT 彰化板（ChangHua）的以物易物與交換貼文，支援彰化市、員林市等鄉鎮市區與車站面交篩選。",
     giveIntro:
       "即時追蹤 PTT 彰化板（ChangHua）免費贈送與自取貼文，排除已贈出狀態並協助快速查詢在地贈物。",
   },
@@ -171,12 +206,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "nantou",
     short: "南投",
     regionId: "central",
-    tradeTitle: "南投縣二手交易｜PTT 南投板買賣換物｜TW Data Radar",
+    tradeTitle: "南投縣二手交易｜PTT 南投板二手買賣｜TW Data Radar",
+    swapTitle: "南投縣以物易物｜PTT 南投板換物交換｜TW Data Radar",
     giveTitle: "南投縣免費贈送｜PTT 南投板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 南投板二手買賣與換物貼文，標註草屯、埔里、南投市等鄉鎮市。",
+    tradeSummary: "彙整 PTT 南投板二手出售貼文，標註草屯、埔里、南投市等鄉鎮市。",
+    swapSummary: "整理 PTT 南投板以物易物與交換貼文，標註草屯、埔里與南投市面交地標。",
     giveSummary: "追蹤 PTT 南投板免費贈送貼文，自動排除已贈出並標示自取或可寄送條件。",
     tradeIntro:
-      "集中整理 PTT 南投板（Nantou）二手交易與以物易物資訊，自動正規化南投市、草屯、埔里等鄉鎮面交地點。",
+      "集中整理 PTT 南投板（Nantou）二手出售資訊，自動正規化南投市、草屯、埔里等鄉鎮面交地點。",
+    swapIntro:
+      "整理 PTT 南投板（Nantou）以物易物與生活用品交換資訊，正規化草屯、埔里、南投市等鄉鎮面交地點。",
     giveIntro:
       "即時整理 PTT 南投板（Nantou）免費贈送貼文，方便南投各地板友查詢可自取或可寄送物件。",
   },
@@ -185,12 +224,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "yunlin",
     short: "雲林",
     regionId: "yunjianan",
-    tradeTitle: "雲林縣二手交易｜PTT 雲林板買賣換物｜TW Data Radar",
+    tradeTitle: "雲林縣二手交易｜PTT 雲林板二手買賣｜TW Data Radar",
+    swapTitle: "雲林縣以物易物｜PTT 雲林板換物交換｜TW Data Radar",
     giveTitle: "雲林縣免費贈送｜PTT 雲林板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 雲林板二手買賣與換物貼文，標註斗六、虎尾、西螺等鄉鎮市與高鐵站。",
+    tradeSummary: "彙整 PTT 雲林板二手出售貼文，標註斗六、虎尾、西螺等鄉鎮市與高鐵站。",
+    swapSummary: "整理 PTT 雲林板以物易物與交換貼文，標註斗六與虎尾面交地點。",
     giveSummary: "追蹤 PTT 雲林板免費贈送貼文，自動排除已贈出並整理斗六、虎尾等地自取條件。",
     tradeIntro:
-      "集中收錄 PTT 雲林板（Yunlin）之二手買賣與換物貼文，支援斗六、虎尾等鄉鎮與高鐵／台鐵車站查詢。",
+      "集中收錄 PTT 雲林板（Yunlin）之二手出售貼文，支援斗六、虎尾等鄉鎮與高鐵／台鐵車站查詢。",
+    swapIntro:
+      "整理 PTT 雲林板（Yunlin）之以物易物與交換貼文，標註斗六、虎尾、西螺等鄉鎮與車站面交資訊。",
     giveIntro:
       "即時追蹤 PTT 雲林板（Yunlin）免費贈送資訊，協助快速找尋雲林各鄉鎮市區免費自取與寄送好物。",
   },
@@ -199,12 +242,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "chiayi",
     short: "嘉義",
     regionId: "yunjianan",
-    tradeTitle: "嘉義二手交易｜PTT 嘉義板買賣換物｜TW Data Radar",
+    tradeTitle: "嘉義二手交易｜PTT 嘉義板二手買賣｜TW Data Radar",
+    swapTitle: "嘉義以物易物｜PTT 嘉義板換物交換｜TW Data Radar",
     giveTitle: "嘉義免費贈送｜PTT 嘉義板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 嘉義板二手買賣與換物貼文，標註嘉義東西區、民雄與高鐵嘉義站。",
+    tradeSummary: "彙整 PTT 嘉義板二手出售貼文，標註嘉義東西區、民雄與高鐵嘉義站。",
+    swapSummary: "整理 PTT 嘉義板以物易物與交換貼文，標註東西區與民雄面交資訊。",
     giveSummary: "追蹤 PTT 嘉義板免費贈送貼文，自動排除已贈出並標註市區與鄰近鄉鎮自取點。",
     tradeIntro:
-      "集中整理 PTT 嘉義地方板（Chiayi）二手出售與換物資訊，涵蓋嘉義市東區、西區及太保、民雄等鄉鎮市面交地標。",
+      "集中整理 PTT 嘉義地方板（Chiayi）二手出售資訊，涵蓋嘉義市東區、西區及太保、民雄等鄉鎮市面交地標。",
+    swapIntro:
+      "整理 PTT 嘉義地方板（Chiayi）以物易物與交換資訊，涵蓋東區、西區及太保、民雄等地標。",
     giveIntro:
       "即時追蹤 PTT 嘉義地方板（Chiayi）免費贈送物件，自動排除已送出並整理面交地點與寄送條件。",
   },
@@ -213,12 +260,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "tainan",
     short: "台南",
     regionId: "yunjianan",
-    tradeTitle: "台南市二手交易｜PTT 台南板買賣換物｜TW Data Radar",
+    tradeTitle: "台南市二手交易｜PTT 台南板二手買賣｜TW Data Radar",
+    swapTitle: "台南市以物易物｜PTT 台南板換物交換｜TW Data Radar",
     giveTitle: "台南市免費贈送｜PTT 台南板即時贈物｜TW Data Radar",
-    tradeSummary: "收錄台南板一般交易文、3C 與票券雙置底集中串推文，支援行政區與車站查詢。",
+    tradeSummary: "收錄台南板一般出售文與置底集中串推文，支援行政區與車站查詢。",
+    swapSummary: "彙整 PTT 台南板以物易物與換飲料交換貼文，標示行政區與車站地標。",
     giveSummary: "追蹤 PTT 台南板免費贈物與贈票資訊，自動排除已送出並標註台南行政區。",
     tradeIntro:
-      "集中收錄 PTT 台南板（Tainan）的一般交易文，並同步解析「3C 與周邊」及「票券、卡片類」兩條置底集中串推文，自動拆解多品項並正規化永康、東區等行政區與車站地標。",
+      "集中收錄 PTT 台南板（Tainan）的一般交易文，並同步解析置底集中串推文，自動拆解多品項並正規化永康、東區等行政區與車站地標。",
+    swapIntro:
+      "彙整 PTT 台南板（Tainan）的以物易物、換飲料與衛生紙交換貼文及置底推文，正規化永康、東區、中西區等面交地標。",
     giveIntro:
       "即時彙整 PTT 台南板（Tainan）的免費贈物與贈票文章，自動過濾已送出貼文並標記行政區與可寄送條件，點選原文即可站內信聯繫。",
   },
@@ -227,12 +278,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "kaohsiung",
     short: "高雄",
     regionId: "gaoping",
-    tradeTitle: "高雄市二手交易｜PTT 高雄板買賣換物｜TW Data Radar",
+    tradeTitle: "高雄市二手交易｜PTT 高雄板二手買賣｜TW Data Radar",
+    swapTitle: "高雄市以物易物｜PTT 高雄板換物交換｜TW Data Radar",
     giveTitle: "高雄市免費贈送｜PTT 高雄板即時贈物｜TW Data Radar",
-    tradeSummary: "收錄高雄板置底交易區買賣推文與以物易物文章，支援高捷輕軌站與行政區查詢。",
+    tradeSummary: "收錄高雄板置底交易區出售推文，支援高捷輕軌站與行政區查詢。",
+    swapSummary: "彙整 PTT 高雄板以物易物與換飲料交換貼文，支援高捷輕軌站查詢。",
     giveSummary: "追蹤 PTT 高雄板免費贈物貼文，自動排除已贈出並標示高捷輕軌站與行政區。",
     tradeIntro:
-      "集中收錄 PTT 高雄板（Kaohsiung）的置底交易區買賣推文，以及板面上的以物易物、票券轉讓貼文，清楚標示高雄捷運與輕軌站點及各行政區面交地標。",
+      "集中收錄 PTT 高雄板（Kaohsiung）的置底交易區出售推文，清楚標示高雄捷運與輕軌站點及各行政區面交地標。",
+    swapIntro:
+      "彙整 PTT 高雄板（Kaohsiung）的以物易物與交換貼文及置底推文，清楚標示高雄捷運與輕軌站點及各行政區面交地標。",
     giveIntro:
       "即時彙整 PTT 高雄板（Kaohsiung）的免費贈送文章與置底推文，自動過濾已贈出與洽中狀態，並清楚標示高雄捷運與輕軌站點及各行政區自取資訊。",
   },
@@ -241,12 +296,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "pingtung",
     short: "屏東",
     regionId: "gaoping",
-    tradeTitle: "屏東縣二手交易｜PTT 屏東板買賣換物｜TW Data Radar",
+    tradeTitle: "屏東縣二手交易｜PTT 屏東板二手買賣｜TW Data Radar",
+    swapTitle: "屏東縣以物易物｜PTT 屏東板換物交換｜TW Data Radar",
     giveTitle: "屏東縣免費贈送｜PTT 屏東板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 屏東板二手買賣與換物貼文，標註屏東市、潮州、東港等鄉鎮與車站。",
+    tradeSummary: "彙整 PTT 屏東板二手出售貼文，標註屏東市、潮州、東港等鄉鎮與車站。",
+    swapSummary: "整理 PTT 屏東板以物易物與交換貼文，標註屏東市、潮州與東港地標。",
     giveSummary: "追蹤 PTT 屏東板免費贈送貼文，自動排除已贈出並標示自取地點與寄送條件。",
     tradeIntro:
-      "集中收錄 PTT 屏東板（PingTung）二手出售與換物資訊，自動辨識屏東市、潮州、東港等鄉鎮與台鐵車站面交地標。",
+      "集中收錄 PTT 屏東板（PingTung）二手出售資訊，自動辨識屏東市、潮州、東港等鄉鎮與台鐵車站面交地標。",
+    swapIntro:
+      "整理 PTT 屏東板（PingTung）以物易物與生活用品交換資訊，辨識屏東市、潮州、東港等鄉鎮面交地點。",
     giveIntro:
       "即時整理 PTT 屏東板（PingTung）免費贈送物件，協助查詢屏東各地免費自取與可寄送物品。",
   },
@@ -255,12 +314,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "yilan",
     short: "宜蘭",
     regionId: "east-islands",
-    tradeTitle: "宜蘭縣二手交易｜PTT 宜蘭板買賣換物｜TW Data Radar",
+    tradeTitle: "宜蘭縣二手交易｜PTT 宜蘭板二手買賣｜TW Data Radar",
+    swapTitle: "宜蘭縣以物易物｜PTT 宜蘭板換物交換｜TW Data Radar",
     giveTitle: "宜蘭縣免費贈送｜PTT 宜蘭板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 宜蘭板二手買賣與換物貼文，標註宜蘭市、羅東、礁溪等鄉鎮與車站。",
+    tradeSummary: "彙整 PTT 宜蘭板二手出售貼文，標註宜蘭市、羅東、礁溪等鄉鎮與車站。",
+    swapSummary: "整理 PTT 宜蘭板以物易物與交換貼文，標註宜蘭市、羅東與礁溪地點。",
     giveSummary: "追蹤 PTT 宜蘭板免費贈送貼文，自動排除已贈出並標示宜蘭各地面交條件。",
     tradeIntro:
-      "集中收錄 PTT 宜蘭板（I-Lan）之二手買賣與換物資訊，支援宜蘭市、羅東鎮等行政區與台鐵站點篩選。",
+      "集中收錄 PTT 宜蘭板（I-Lan）之二手出售資訊，支援宜蘭市、羅東鎮等行政區與台鐵站點篩選。",
+    swapIntro:
+      "整理 PTT 宜蘭板（I-Lan）之以物易物與交換資訊，支援宜蘭市、羅東鎮與礁溪鄉等地標查詢。",
     giveIntro:
       "即時追蹤 PTT 宜蘭板（I-Lan）免費贈送與自取貼文，自動排除已贈出並提供清楚面交地點指引。",
   },
@@ -269,12 +332,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "hualien",
     short: "花蓮",
     regionId: "east-islands",
-    tradeTitle: "花蓮縣二手交易｜PTT 花蓮板買賣換物｜TW Data Radar",
+    tradeTitle: "花蓮縣二手交易｜PTT 花蓮板二手買賣｜TW Data Radar",
+    swapTitle: "花蓮縣以物易物｜PTT 花蓮板換物交換｜TW Data Radar",
     giveTitle: "花蓮縣免費贈送｜PTT 花蓮板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 花蓮板二手買賣與換物貼文，標註花蓮市、吉安與車站面交資訊。",
+    tradeSummary: "彙整 PTT 花蓮板二手出售貼文，標註花蓮市、吉安與車站面交資訊。",
+    swapSummary: "整理 PTT 花蓮板以物易物與交換貼文，標註花蓮市與吉安面交地點。",
     giveSummary: "追蹤 PTT 花蓮板免費贈送貼文，自動排除已贈出並整理市區自取與可寄送條件。",
     tradeIntro:
-      "集中整理 PTT 花蓮板（Hualien）二手出售與換物貼文，自動萃取花蓮市、吉安鄉與車站面交地標。",
+      "集中整理 PTT 花蓮板（Hualien）二手出售貼文，自動萃取花蓮市、吉安鄉與車站面交地標。",
+    swapIntro:
+      "整理 PTT 花蓮板（Hualien）以物易物與交換貼文，標註花蓮市、吉安鄉與車站面交地標。",
     giveIntro:
       "即時追蹤 PTT 花蓮板（Hualien）免費贈送物件，自動排除已送出並整理面交與可寄送資訊。",
   },
@@ -283,12 +350,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "taitung",
     short: "台東",
     regionId: "east-islands",
-    tradeTitle: "台東縣二手交易｜PTT 台東板買賣換物｜TW Data Radar",
+    tradeTitle: "台東縣二手交易｜PTT 台東板二手買賣｜TW Data Radar",
+    swapTitle: "台東縣以物易物｜PTT 台東板換物交換｜TW Data Radar",
     giveTitle: "台東縣免費贈送｜PTT 台東板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 台東板二手買賣與換物貼文，標註台東市與各地面交／可寄送資訊。",
+    tradeSummary: "彙整 PTT 台東板二手出售貼文，標註台東市與各地面交／可寄送資訊。",
+    swapSummary: "整理 PTT 台東板以物易物與交換貼文，標註台東市面交與寄送條件。",
     giveSummary: "追蹤 PTT 台東板免費贈送貼文，自動排除已贈出並標示台東在地自取點。",
     tradeIntro:
-      "集中收錄 PTT 台東板（Taitung）二手出售與以物易物資訊，支援台東市及各鄉鎮市區查詢與金額排序。",
+      "集中收錄 PTT 台東板（Taitung）二手出售資訊，支援台東市及各鄉鎮市區查詢與金額排序。",
+    swapIntro:
+      "整理 PTT 台東板（Taitung）以物易物與交換資訊，標註台東市與各鄉鎮市區面交條件。",
     giveIntro:
       "即時追蹤 PTT 台東板（Taitung）免費贈送貼文，自動排除已送出並標示可面交或可寄送條件。",
   },
@@ -297,12 +368,16 @@ export const CITY_META: readonly CityMetaDef[] = [
     slug: "penghu",
     short: "澎湖",
     regionId: "east-islands",
-    tradeTitle: "澎湖縣二手交易｜PTT 澎湖板買賣換物｜TW Data Radar",
+    tradeTitle: "澎湖縣二手交易｜PTT 澎湖板二手買賣｜TW Data Radar",
+    swapTitle: "澎湖縣以物易物｜PTT 澎湖板換物交換｜TW Data Radar",
     giveTitle: "澎湖縣免費贈送｜PTT 澎湖板即時贈物｜TW Data Radar",
-    tradeSummary: "彙整 PTT 澎湖板二手買賣與換物貼文，標註馬公與湖西等地自取與寄送資訊。",
+    tradeSummary: "彙整 PTT 澎湖板二手出售貼文，標註馬公與湖西等地自取與寄送資訊。",
+    swapSummary: "整理 PTT 澎湖板以物易物與交換貼文，標註馬公與湖西面交資訊。",
     giveSummary: "追蹤 PTT 澎湖板免費贈送貼文，自動排除已贈出並標示馬公面交地點。",
     tradeIntro:
-      "集中收錄 PTT 澎湖板（PH-sea）二手買賣與換物貼文，協助快速搜尋馬公、湖西等鄉市面交與離島寄送物件。",
+      "集中收錄 PTT 澎湖板（PH-sea）二手出售貼文，協助快速搜尋馬公、湖西等鄉市面交與離島寄送物件。",
+    swapIntro:
+      "整理 PTT 澎湖板（PH-sea）以物易物與交換貼文，標註馬公、湖西等鄉市面交與離島寄送資訊。",
     giveIntro:
       "即時追蹤 PTT 澎湖板（PH-sea）免費贈送物件，自動過濾已贈出狀態並整理澎湖在地自取資訊。",
   },
@@ -343,20 +418,6 @@ const INTENT_META: Record<string, { label: string; cls: string }> = {
 
 const CATEGORY_SEO_PAGES: MarketSeoPageConfig[] = [
   {
-    slug: "trade/swap",
-    scope: "trade",
-    parentName: "二手交易列表",
-    parentPath: "/ptt/trade/",
-    shortName: "以物易物",
-    title: "PTT 地方板以物易物｜換飲料與生活用品｜TW Data Radar",
-    h1: "PTT 地方板以物易物（換飲料／衛生紙／生活用品）",
-    metaSummary: "跨板整理地方板換飲料、衛生紙與生活用品交換貼文，標示面交車站與區域。",
-    intro:
-      "跨板整理各縣市地方板的「以物易物／交換」貼文與置底推文，包含換飲料、衛生紙、點數或二手物互惠交換，並清楚標示面交地點與鄰近大眾運輸站點。",
-    defaultIntent: "swap",
-    filter: (it) => it.intent === "swap",
-  },
-  {
     slug: "trade/appliances",
     scope: "trade",
     parentName: "二手交易列表",
@@ -368,8 +429,7 @@ const CATEGORY_SEO_PAGES: MarketSeoPageConfig[] = [
     intro:
       "彙整 PTT 各地方板的二手家電交易資訊（除濕機、電風扇、微波爐、冰箱、洗衣機與廚房小家電），自動標註自取樓層限制與面交區域，免逐板翻找。",
     defaultCategory: "家電",
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") && it.category === "家電",
+    filter: (it) => it.intent === "sell" && it.category === "家電",
   },
   {
     slug: "trade/furniture",
@@ -383,8 +443,7 @@ const CATEGORY_SEO_PAGES: MarketSeoPageConfig[] = [
     intro:
       "彙整 PTT 各縣市地方板的二手家具出清資訊（書桌、電腦椅、床架、沙發、IKEA 收納櫃），清楚整理自取與搬運條件，適合租屋族與搬家出清快速比價。",
     defaultCategory: "家具",
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") && it.category === "家具",
+    filter: (it) => it.intent === "sell" && it.category === "家具",
   },
   {
     slug: "trade/3c",
@@ -398,8 +457,7 @@ const CATEGORY_SEO_PAGES: MarketSeoPageConfig[] = [
     intro:
       "集中整理 PTT 各地方板的二手 3C 電腦周邊、螢幕、耳機、主機與手機配件買賣貼文，支援金額排序與車站面交查詢。",
     defaultCategory: "3C/影音",
-    filter: (it) =>
-      (it.intent === "sell" || it.intent === "swap") && it.category === "3C/影音",
+    filter: (it) => it.intent === "sell" && it.category === "3C/影音",
   },
 ];
 
@@ -412,18 +470,37 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
       parentPath: "/ptt/trade/",
       shortName: `${c.city}二手交易`,
       title: c.tradeTitle,
-      h1: `${c.city} PTT 二手交易與以物易物即時彙整`,
+      h1: `${c.city} PTT 二手交易即時彙整`,
       metaSummary: c.tradeSummary,
       intro: c.tradeIntro,
       defaultCity: c.city,
       includeCityRules: true,
       filter: (it) =>
-        (it.intent === "sell" || it.intent === "swap") &&
+        it.intent === "sell" &&
         Array.isArray(it.cities) &&
         it.cities.includes(c.city),
     })
   ),
   ...CATEGORY_SEO_PAGES,
+  ...CITY_META.map(
+    (c): MarketSeoPageConfig => ({
+      slug: `swap/${c.slug}`,
+      scope: "swap",
+      parentName: "以物易物列表",
+      parentPath: "/ptt/swap/",
+      shortName: `${c.city}以物易物`,
+      title: c.swapTitle,
+      h1: `${c.city} PTT 地方板以物易物即時彙整`,
+      metaSummary: c.swapSummary,
+      intro: c.swapIntro,
+      defaultCity: c.city,
+      includeCityRules: true,
+      filter: (it) =>
+        it.intent === "swap" &&
+        Array.isArray(it.cities) &&
+        it.cities.includes(c.city),
+    })
+  ),
   ...CITY_META.map(
     (c): MarketSeoPageConfig => ({
       slug: `give/${c.slug}`,
@@ -612,6 +689,7 @@ export function renderStaticItemCard(
       `</div>`;
   }
 
+  const priceCls = item.intent === "swap" ? " is-swap" : "";
   return (
     `<article class="item-card ssg-card">` +
     `<div class="card-body">` +
@@ -624,7 +702,7 @@ export function renderStaticItemCard(
     `${meetupBoxHtml}` +
     `<div class="card-price-row">` +
     `${conditionChip}` +
-    `<strong class="card-price num">${escapeHtml(priceText)}</strong>` +
+    `<strong class="card-price num${priceCls}">${escapeHtml(priceText)}</strong>` +
     `</div>` +
     `<div class="card-footer-row">` +
     `<span class="card-meta">${escapeHtml(item.author || "—")} · ${escapeHtml(
@@ -701,17 +779,13 @@ export function renderMarketSearchHtml(placeholder: string, ariaLabel: string): 
 }
 
 export interface MarketFilterBarOptions {
-  scope: "trade" | "give";
+  scope: MarketScope;
   defaultCity?: string;
   defaultCategory?: string;
-  defaultIntent?: string;
   totalCount: number;
-  sellCount?: number;
-  swapCount?: number;
 }
 
 export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
-  const isGive = opts.scope === "give";
   const defaultCity = opts.defaultCity || "all";
   const hasDefaultCity = defaultCity !== "all";
   const defaultCategory = opts.defaultCategory || "全部";
@@ -720,32 +794,16 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
     ? `📍 ${CITY_SHORT[defaultCity] || defaultCity}`
     : "📍 全部地區";
   const shipLabel = hasDefaultCity ? "📦 含可寄送" : "📦 可寄送";
-  const onlineBase = isGive ? "線上轉贈" : "線上票券";
+  const onlineBase =
+    opts.scope === "give" ? "線上轉贈" : opts.scope === "swap" ? "線上交換" : "線上票券";
   const onlineLabel = hasDefaultCity ? `🎟️ 含${onlineBase}` : `🎟️ ${onlineBase}`;
   const catLabel = hasDefaultCategory ? `分類：${defaultCategory}` : "分類：全部";
-
-  const intentTabsHtml = isGive
-    ? ""
-    : `        <div class="intent-tabs" id="intent-tabs" role="tablist" aria-label="交易類型">
-          <button type="button" class="intent-tab ${!opts.defaultIntent ? "active" : ""}" data-intent="all">
-            全部 <span class="tab-badge num" data-count-for="all">${opts.totalCount}</span>
-          </button>
-          <button type="button" class="intent-tab tab-sell" data-intent="sell">
-            二手出售 <span class="tab-badge num" data-count-for="sell">${opts.sellCount ?? 0}</span>
-          </button>
-          <button type="button" class="intent-tab tab-swap ${
-            opts.defaultIntent === "swap" ? "active" : ""
-          }" data-intent="swap">
-            以物易物 <span class="tab-badge num" data-count-for="swap">${opts.swapCount ?? 0}</span>
-          </button>
-        </div>
-        <span class="filter-bar-sep" aria-hidden="true"></span>\n`;
 
   return `  <section class="market-filter-bar" id="market-filter-bar" aria-label="篩選條件">
     <div class="sr-container filter-bar-inner">
       <div class="filter-bar-scroll-wrap" id="filter-bar-scroll-wrap">
         <div class="filter-bar-scroll" id="filter-bar-scroll">
-${intentTabsHtml}        <button
+        <button
           type="button"
           id="location-filter-btn"
           class="filter-pill-btn ${hasDefaultCity ? "is-active" : ""}"
@@ -832,14 +890,16 @@ ${intentTabsHtml}        <button
 }
 
 function renderSsrRegionRowsHtml(
-  scope: "trade" | "give",
+  scope: MarketScope,
   defaultCity: string,
   payload?: MarketPayload
 ): string {
   const scopePredicate =
     scope === "give"
       ? (it: MarketItem) => it.intent === "free"
-      : (it: MarketItem) => it.intent === "sell" || it.intent === "swap";
+      : scope === "swap"
+      ? (it: MarketItem) => it.intent === "swap"
+      : (it: MarketItem) => it.intent === "sell";
   const activeItems = payload ? getActiveMarketItems(payload.ITEMS || [], scopePredicate) : [];
   const cityCounts: Record<string, number> = {};
   const regionCounts: Record<string, number> = {};
@@ -905,21 +965,30 @@ function renderSsrRegionRowsHtml(
 }
 
 export function renderMarketFilterPanels(
-  scope: "trade" | "give",
+  scope: MarketScope,
   defaultCity = "all",
   payload?: MarketPayload,
   initialMatchCount = 0
 ): string {
-  const isGive = scope === "give";
-  const onlineLabel = isGive ? "同時顯示線上轉贈" : "同時顯示線上票券";
-  const activeLabel = isGive ? "隱藏已贈出" : "隱藏已售出";
-  const activeTitle = isGive
-    ? "隱藏標題已標記「已贈出」「結束」的物件"
-    : "隱藏標題已標記「已售出」「結束」的物件";
-  const resellerLabel = isGive ? "過濾多板重複刊登" : "過濾多板商業賣家";
-  const resellerTitle = isGive
-    ? "隱藏跨多板重複刊登的異常帳號"
-    : "隱藏跨多板重複刊登同類商品的常駐／準商業帳號";
+  const isTrade = scope === "trade";
+  const onlineLabel =
+    scope === "give"
+      ? "同時顯示線上轉贈"
+      : scope === "swap"
+      ? "同時顯示線上交換"
+      : "同時顯示線上票券";
+  const activeLabel =
+    scope === "give" ? "隱藏已贈出" : scope === "swap" ? "隱藏已換出" : "隱藏已售出";
+  const activeTitle =
+    scope === "give"
+      ? "隱藏標題已標記「已贈出」「結束」的物件"
+      : scope === "swap"
+      ? "隱藏標題已標記「已換出」「結束」的物件"
+      : "隱藏標題已標記「已售出」「結束」的物件";
+  const resellerLabel = isTrade ? "過濾多板商業賣家" : "過濾多板重複刊登";
+  const resellerTitle = isTrade
+    ? "隱藏跨多板重複刊登同類商品的常駐／準商業帳號"
+    : "隱藏跨多板重複刊登的異常帳號";
   const regionRowsHtml = renderSsrRegionRowsHtml(scope, defaultCity, payload);
 
   return `  <div id="filter-sheet-backdrop" class="filter-sheet-backdrop hidden" aria-hidden="true"></div>
@@ -1018,20 +1087,14 @@ export function renderMarketFilterPanels(
     </div>
     <div class="mobile-drawer-scroll">
 ${
-  isGive
-    ? ""
-    : `      <section class="mobile-drawer-section">
-        <div class="mobile-drawer-section-head">
-          <span class="mobile-drawer-section-title">交易類型</span>
-        </div>
-        <div id="mobile-slot-intent" class="mobile-drawer-slot"></div>
-      </section>
-      <section class="mobile-drawer-section">
+  isTrade
+    ? `      <section class="mobile-drawer-section">
         <div class="mobile-drawer-section-head">
           <span class="mobile-drawer-section-title">排序方式</span>
         </div>
         <div id="mobile-slot-sort" class="mobile-drawer-slot"></div>
       </section>\n`
+    : ""
 }      <section class="mobile-drawer-section">
         <div class="mobile-drawer-section-head">
           <span class="mobile-drawer-section-title">寄送與線上條件</span>
@@ -1066,12 +1129,17 @@ ${
 }
 
 export function renderActiveCityLinksHtml(
-  scope: "trade" | "give",
+  scope: MarketScope,
   activeCities: Set<string>
 ): string {
   return CITY_META.filter((c) => activeCities.has(c.city))
     .map((c) => {
-      const label = scope === "give" ? `${c.city}免費贈送` : `${c.city}二手交易`;
+      const label =
+        scope === "give"
+          ? `${c.city}免費贈送`
+          : scope === "swap"
+          ? `${c.city}以物易物`
+          : `${c.city}二手交易`;
       return `<a href="/ptt/${scope}/${c.slug}/">${escapeHtml(label)}</a>`;
     })
     .join("\n          ");
@@ -1125,14 +1193,15 @@ export function renderMarketSubpage(
   cfg: MarketSeoPageConfig,
   payload: MarketPayload
 ): string {
-  const isGive = cfg.scope === "give";
+  const isTrade = cfg.scope === "trade";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
   const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
   const isUnenabledCity = Boolean(cfg.defaultCity && !activeCities.has(cfg.defaultCity));
   const syncShort = extractMarketSyncShort(payload);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const canonicalUrl = `${SITE_ORIGIN}/ptt/${cfg.slug}/`;
-  const unitLabel = isGive ? "件待贈出" : "件販售／換物中";
+  const unitLabel =
+    cfg.scope === "give" ? "件待贈出" : cfg.scope === "swap" ? "件交換中" : "件販售中";
   const metaDesc = `截至 ${syncShort}，彙整 PTT「${cfg.shortName}」共 ${activeItems.length} 件活躍物件。${cfg.metaSummary}`;
 
   const jsonLd = {
@@ -1155,9 +1224,6 @@ export function renderMarketSubpage(
       },
     ],
   };
-
-  const sellCount = activeItems.filter((it) => it.intent === "sell").length;
-  const swapCount = activeItems.filter((it) => it.intent === "swap").length;
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
         <div class="sr-live-meta mono">
@@ -1195,19 +1261,26 @@ export function renderMarketSubpage(
     : "";
 
   const siblingLinks = MARKET_SEO_PAGES.filter(
-    (p) => p.slug !== cfg.slug && (!p.defaultCity || activeCities.has(p.defaultCity))
+    (p) =>
+      p.scope === cfg.scope &&
+      p.slug !== cfg.slug &&
+      (!p.defaultCity || activeCities.has(p.defaultCity))
   )
     .map((p) => `<a href="/ptt/${p.slug}/">${escapeHtml(p.shortName)}</a>`)
     .join("\n        ");
+
+  const crossScopeLinks =
+    cfg.scope === "swap"
+      ? `<a href="/ptt/trade/">看全部二手交易列表 →</a>\n          <a href="/ptt/give/">看全部免費贈送 →</a>`
+      : cfg.scope === "give"
+      ? `<a href="/ptt/trade/">看全部二手交易列表 →</a>\n          <a href="/ptt/swap/">看全部以物易物 →</a>`
+      : `<a href="/ptt/swap/">看全部以物易物 →</a>\n          <a href="/ptt/give/">看全部免費贈送 →</a>`;
 
   const filterBarHtml = renderMarketFilterBar({
     scope: cfg.scope,
     defaultCity: cfg.defaultCity || "all",
     defaultCategory: cfg.defaultCategory || "全部",
-    defaultIntent: cfg.defaultIntent,
     totalCount: activeItems.length,
-    sellCount,
-    swapCount,
   });
 
   const mainHtml = `${filterBarHtml}
@@ -1219,7 +1292,7 @@ export function renderMarketSubpage(
           <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
         </div>
         <div class="toolbar-right">
-${isGive ? "" : `${renderSortSelectHtml()}\n`}${renderPerPageSelectHtml()}
+${isTrade ? `${renderSortSelectHtml()}\n` : ""}${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
             <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
             <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
@@ -1254,6 +1327,7 @@ ${renderPaginationBarHtml()}
         <div class="seo-chip-links">
           ${siblingLinks}
           <a href="${cfg.parentPath}">返回完整${escapeHtml(cfg.parentName)} →</a>
+          ${crossScopeLinks}
         </div>
       </div>
     </div>
@@ -1261,15 +1335,32 @@ ${renderPaginationBarHtml()}
 
   const pageCfgObj: Record<string, unknown> = {
     scope: cfg.scope,
-    dataPath: isGive ? "/ptt/data/give.json" : "/ptt/data/trade.json",
+    dataPath:
+      cfg.scope === "give"
+        ? "/ptt/data/give.json"
+        : cfg.scope === "swap"
+        ? "/ptt/data/swap.json"
+        : "/ptt/data/trade.json",
     regionGroups: buildClientRegionGroups(),
   };
   if (cfg.defaultCity) pageCfgObj.defaultCity = cfg.defaultCity;
   if (cfg.defaultCategory) pageCfgObj.defaultCategory = cfg.defaultCategory;
-  if (cfg.defaultIntent) pageCfgObj.defaultIntent = cfg.defaultIntent;
 
   const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfgObj)};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
+
+  const searchPlaceholder =
+    cfg.scope === "give"
+      ? "搜尋贈物、車站或作者..."
+      : cfg.scope === "swap"
+      ? "搜尋換物、想換品項或車站..."
+      : "搜尋商品、車站或賣家...";
+  const searchAriaLabel =
+    cfg.scope === "give"
+      ? "搜尋贈物、車站或作者"
+      : cfg.scope === "swap"
+      ? "搜尋換物、想換品項或車站"
+      : "搜尋商品、車站或賣家";
 
   return renderPttLayout({
     title: cfg.title,
@@ -1281,10 +1372,7 @@ ${renderPaginationBarHtml()}
     jsonLd,
     activeNav: cfg.scope,
     extraStyles: ["/ptt/market/market.css"],
-    topbarSearchHtml: renderMarketSearchHtml(
-      isGive ? "搜尋贈物、車站或作者..." : "搜尋商品、車站或賣家...",
-      isGive ? "搜尋贈物、車站或作者" : "搜尋商品、車站或賣家"
-    ),
+    topbarSearchHtml: renderMarketSearchHtml(searchPlaceholder, searchAriaLabel),
     topbarRightHtml: `<a href="${cfg.parentPath}" class="sr-topbar-link mono">← ${escapeHtml(
       cfg.parentName
     )}</a>`,

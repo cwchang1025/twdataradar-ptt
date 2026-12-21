@@ -15,7 +15,8 @@
     POSTS = data.POSTS || {};
     ITEMS = (data.ITEMS || []).filter((item) => {
       if (PAGE_CFG.scope === "give") return item.intent === "free";
-      if (PAGE_CFG.scope === "trade") return item.intent === "sell" || item.intent === "swap";
+      if (PAGE_CFG.scope === "swap") return item.intent === "swap";
+      if (PAGE_CFG.scope === "trade") return item.intent === "sell";
       return true;
     });
     BOARD_BY_ID = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
@@ -33,6 +34,8 @@
     生活雜物: "🏠",
     衣鞋包: "🎒",
     "票券/食品": "🎟️",
+    "票券/點數": "🎟️",
+    "食品/飲料": "🍱",
     寵物: "🐾",
   };
 
@@ -804,10 +807,15 @@
       parts.push(hasLoc ? "含可寄送" : "可寄送");
     }
     if (state.includeOnline) {
-      const baseWord = PAGE_CFG.scope === "give" ? "線上轉贈" : "線上票券";
+      const baseWord =
+        PAGE_CFG.scope === "give"
+          ? "線上轉贈"
+          : PAGE_CFG.scope === "swap"
+          ? "線上交換"
+          : "線上票券";
       parts.push(hasLoc ? `含${baseWord}` : baseWord);
     }
-    if (PAGE_CFG.scope !== "give" && state.intent !== (PAGE_CFG.defaultIntent || "all")) {
+    if (PAGE_CFG.scope === "all" && state.intent !== (PAGE_CFG.defaultIntent || "all")) {
       parts.push(state.intent === "all" ? "全部類型" : INTENT_META[state.intent]?.label || state.intent);
     }
     if (state.category !== (PAGE_CFG.defaultCategory || "全部")) {
@@ -817,12 +825,18 @@
       parts.push(state.source === "article" ? "僅獨立文章" : "僅置底集中串");
     }
     if (!state.activeOnly) {
-      parts.push(PAGE_CFG.scope === "give" ? "含已贈出" : "含已售出");
+      parts.push(
+        PAGE_CFG.scope === "give"
+          ? "含已贈出"
+          : PAGE_CFG.scope === "swap"
+          ? "含已換出"
+          : "含已售出"
+      );
     }
     if (!state.hideReseller) {
-      parts.push(PAGE_CFG.scope === "give" ? "含重複刊登" : "含商業賣家");
+      parts.push(PAGE_CFG.scope === "trade" ? "含商業賣家" : "含重複刊登");
     }
-    if (PAGE_CFG.scope !== "give" && state.sort !== "newest") {
+    if (PAGE_CFG.scope === "trade" && state.sort !== "newest") {
       if (state.sort === "price-asc") parts.push("價格由低到高");
       else if (state.sort === "price-desc") parts.push("價格由高到低");
     }
@@ -880,7 +894,12 @@
     }
 
     if (onlineBtn) {
-      const baseWord = PAGE_CFG.scope === "give" ? "線上轉贈" : "線上票券";
+      const baseWord =
+        PAGE_CFG.scope === "give"
+          ? "線上轉贈"
+          : PAGE_CFG.scope === "swap"
+          ? "線上交換"
+          : "線上票券";
       onlineBtn.textContent = hasLoc ? `🎟️ 含${baseWord}` : `🎟️ ${baseWord}`;
       onlineBtn.classList.toggle("is-active", Boolean(state.includeOnline));
       onlineBtn.setAttribute("aria-pressed", String(Boolean(state.includeOnline)));

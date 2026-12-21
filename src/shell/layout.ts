@@ -1,6 +1,6 @@
 import { ASSET_VER, escapeHtml } from "../lib/r2";
 
-export type PttActiveNav = "hub" | "ticket" | "give" | "trade";
+export type PttActiveNav = "hub" | "ticket" | "give" | "trade" | "swap";
 
 export interface BreadcrumbItem {
   name: string;
@@ -124,6 +124,7 @@ ${extraCssLinks}
           ${navLink("ticket", "/ptt/ticket/", "電子票券")}
           ${navLink("give", "/ptt/give/", "免費贈送")}
           ${navLink("trade", "/ptt/trade/", "二手交易")}
+          ${navLink("swap", "/ptt/swap/", "以物易物")}
         </nav>
       </div>
 ${opts.topbarSearchHtml ? opts.topbarSearchHtml : ""}

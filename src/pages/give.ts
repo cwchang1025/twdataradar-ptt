@@ -141,7 +141,7 @@ ${renderPaginationBarHtml()}
           ${renderActiveCityLinksHtml("give", activeCities)}
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
-          <a href="/ptt/trade/swap/">以物易物</a>
+          <a href="/ptt/swap/">看全部以物易物 →</a>
           <a href="/ptt/trade/">看全部二手交易列表 →</a>
         </div>
       </div>

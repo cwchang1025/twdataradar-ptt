@@ -1,3 +1,5 @@
+export type MarketScope = "trade" | "swap" | "give";
+
 export interface Env {
   DATA_BUCKET: R2Bucket;
   ASSETS: Fetcher;
@@ -176,7 +178,9 @@ export interface MetaStats {
   schemaVersion?: string;
   updatedAt?: string;
   tradeActiveCount?: number;
+  swapActiveCount?: number;
   giveActiveCount?: number;
+  marketTicketActiveCount?: number;
   marketTotalItems?: number;
   ticketActiveCount?: number;
   ticketTotalListings?: number;

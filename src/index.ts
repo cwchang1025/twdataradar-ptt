@@ -12,6 +12,7 @@ import { getActiveCitiesFromBoards } from "./pages/market-shared";
 import { renderGiveMainPage, renderGiveSubpage } from "./pages/give";
 import { renderPttHubPage } from "./pages/hub";
 import { renderPttSitemapXml, renderTicketSitemapXml } from "./pages/sitemap";
+import { renderSwapMainPage, renderSwapSubpage } from "./pages/swap";
 import { renderTicketMainPage } from "./pages/ticket";
 import { renderTicketPdpPage } from "./pages/ticket-pdp";
 import { renderTradeMainPage, renderTradeSubpage } from "./pages/trade";
@@ -28,6 +29,7 @@ const app = new Hono<{ Bindings: Env }>();
 const R2_KEYS = {
   market: "v1/ptt/market/latest.json",
   trade: "v1/ptt/market/trade.json",
+  swap: "v1/ptt/market/swap.json",
   give: "v1/ptt/market/give.json",
   listings: "v1/ptt/ticket/listings.json",
   trends: "v1/ptt/ticket/trends.json",
@@ -67,17 +69,22 @@ async function serveR2JsonProxy(
 app.get("/ptt/healthz", (c) => c.json({ ok: true, worker: "twdataradar-ptt" }));
 app.get("/", (c) => c.redirect("/ptt/", 302));
 
-// Canonical trailing-slash redirects
+// Canonical trailing-slash redirects (exact /ptt/trade/swap redirects registered before :slug)
 app.get("/ptt", (c) => c.redirect("/ptt/", 301));
 app.get("/ptt/trade", (c) => c.redirect("/ptt/trade/", 301));
+app.get("/ptt/swap", (c) => c.redirect("/ptt/swap/", 301));
 app.get("/ptt/give", (c) => c.redirect("/ptt/give/", 301));
 app.get("/ptt/ticket", (c) => c.redirect("/ptt/ticket/", 301));
+app.get("/ptt/trade/swap", (c) => c.redirect("/ptt/swap/", 301));
+app.get("/ptt/trade/swap/", (c) => c.redirect("/ptt/swap/", 301));
 app.get("/ptt/trade/:slug", (c) => c.redirect(`/ptt/trade/${c.req.param("slug")}/`, 301));
+app.get("/ptt/swap/:slug", (c) => c.redirect(`/ptt/swap/${c.req.param("slug")}/`, 301));
 app.get("/ptt/give/:slug", (c) => c.redirect(`/ptt/give/${c.req.param("slug")}/`, 301));
 app.get("/ptt/ticket/privacy.html", (c) => c.redirect("/privacy/", 301));
 
 // R2 JSON Proxy Endpoints (edge-cached 120s)
 app.get("/ptt/data/trade.json", (c) => serveR2JsonProxy(c, R2_KEYS.trade, R2_KEYS.market));
+app.get("/ptt/data/swap.json", (c) => serveR2JsonProxy(c, R2_KEYS.swap, R2_KEYS.market));
 app.get("/ptt/data/give.json", (c) => serveR2JsonProxy(c, R2_KEYS.give, R2_KEYS.market));
 app.get("/ptt/data/market.json", (c) => serveR2JsonProxy(c, R2_KEYS.market));
 app.get("/ptt/ticket/data/listings.json", (c) => serveR2JsonProxy(c, R2_KEYS.listings));
@@ -153,6 +160,36 @@ app.get("/ptt/trade/:slug/", (c) =>
       return renderServiceUnavailable("PTT 二手交易資料同步中");
     }
     const html = renderTradeSubpage(c.req.param("slug"), market);
+    if (!html) return c.notFound();
+    return htmlResponse(html);
+  })
+);
+
+app.get("/ptt/swap/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.swap,
+      R2_KEYS.market
+    );
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 以物易物資料同步中");
+    }
+    return htmlResponse(renderSwapMainPage(market));
+  })
+);
+
+app.get("/ptt/swap/:slug/", (c) =>
+  withEdgeCache(c, async () => {
+    const market = await readR2JsonWithFallback<MarketPayload>(
+      c.env.DATA_BUCKET,
+      R2_KEYS.swap,
+      R2_KEYS.market
+    );
+    if (!market || !Array.isArray(market.ITEMS)) {
+      return renderServiceUnavailable("PTT 以物易物資料同步中");
+    }
+    const html = renderSwapSubpage(c.req.param("slug"), market);
     if (!html) return c.notFound();
     return htmlResponse(html);
   })

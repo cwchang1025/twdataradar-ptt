@@ -33,6 +33,7 @@ export function renderPttSitemapXml(
     { loc: `${SITE_ORIGIN}/ptt/`, lastmod: today, changefreq: "daily", priority: "0.9" },
     { loc: `${SITE_ORIGIN}/ptt/trade/`, lastmod: marketMod, changefreq: "hourly", priority: "0.9" },
     { loc: `${SITE_ORIGIN}/ptt/give/`, lastmod: marketMod, changefreq: "hourly", priority: "0.9" },
+    { loc: `${SITE_ORIGIN}/ptt/swap/`, lastmod: marketMod, changefreq: "hourly", priority: "0.9" },
     ...visibleMarketPages.map((p) => ({
       loc: `${SITE_ORIGIN}/ptt/${p.slug}/`,
       lastmod: marketMod,
