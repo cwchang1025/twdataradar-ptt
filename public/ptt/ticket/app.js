@@ -51,7 +51,8 @@
     heroCollapsed: false,
     modalProductId: null,
     modalDays: 14,
-    visibleLimit: 30,
+    page: 1,
+    pageSize: 30,
   };
 
   const CATEGORIES = [
@@ -795,7 +796,7 @@
     bar.querySelectorAll(".cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.category = btn.dataset.cat;
-        state.visibleLimit = 30;
+        state.page = 1;
         renderCategories();
         renderListings();
       });
@@ -866,12 +867,37 @@
       return;
     }
 
-    const visibleItems = items.slice(0, state.visibleLimit);
-    const remaining = items.length - visibleItems.length;
-    if (loadMoreWrap && loadMoreBtn) {
-      loadMoreWrap.classList.toggle("hidden", remaining <= 0);
-      if (remaining > 0) {
-        loadMoreBtn.textContent = `載入更多商品（還有 ${remaining} 筆）`;
+    const totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    const visibleItems = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+    if (loadMoreWrap) {
+      // 與二手/贈送頁一致的分頁排版：上一頁 + 頁碼跳轉輸入 + 下一頁
+      loadMoreWrap.classList.toggle("hidden", totalPages <= 1);
+      if (totalPages > 1) {
+        loadMoreWrap.innerHTML =
+          `<nav class="pagination-bar" aria-label="商品列表分頁">` +
+          `<button type="button" class="page-btn page-prev" data-page="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>` +
+          `<label class="page-jump-wrap"><span>第</span>` +
+          `<input type="number" id="ticket-page-jump-input" class="page-jump-input num" inputmode="numeric" min="1" max="${totalPages}" value="${state.page}" aria-label="輸入頁碼跳轉（共 ${totalPages} 頁）" />` +
+          `<span class="num">/ ${totalPages} 頁</span></label>` +
+          `<button type="button" class="page-btn page-next" data-page="${state.page + 1}" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button></nav>`;
+        const goToPage = (pg) => {
+          if (!Number.isFinite(pg) || pg < 1 || pg > totalPages || pg === state.page) return;
+          state.page = pg;
+          const url = new URL(window.location.href);
+          if (pg > 1) url.searchParams.set("page", String(pg)); else url.searchParams.delete("page");
+          window.history.replaceState(null, "", url);
+          renderListings();
+          document.querySelector(".inventory-column")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+        loadMoreWrap.querySelectorAll("[data-page]").forEach((b) => {
+          b.addEventListener("click", () => { if (!b.disabled) goToPage(Number(b.dataset.page)); });
+        });
+        const jumpInput = document.getElementById("ticket-page-jump-input");
+        if (jumpInput) {
+          jumpInput.addEventListener("keydown", (e) => { if (e.key === "Enter") goToPage(Number.parseInt(jumpInput.value, 10)); });
+          jumpInput.addEventListener("blur", () => goToPage(Number.parseInt(jumpInput.value, 10)));
+        }
       }
     }
 
@@ -1393,7 +1419,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.search = e.target.value;
-        state.visibleLimit = 30;
+        state.page = 1;
         renderCategories();
         renderListings();
       }, 200);
@@ -1413,14 +1439,14 @@
     // 篩選開關
     document.getElementById("filter-available").addEventListener("change", (e) => {
       state.onlyAvailable = e.target.checked;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderCategories();
       renderListings();
     });
 
     document.getElementById("filter-below-avg").addEventListener("change", (e) => {
       state.onlyBelowAvg = e.target.checked;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderCategories();
       renderListings();
     });
@@ -1428,17 +1454,10 @@
     // 排序
     document.getElementById("sort-select").addEventListener("change", (e) => {
       state.sort = e.target.value;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderListings();
     });
 
-    const loadMoreBtn = document.getElementById("ticket-load-more-btn");
-    if (loadMoreBtn) {
-      loadMoreBtn.addEventListener("click", () => {
-        state.visibleLimit += 30;
-        renderListings();
-      });
-    }
 
     // 列表 / 卡片切換
     document.querySelectorAll(".view-switcher .seg-btn").forEach((btn) => {
