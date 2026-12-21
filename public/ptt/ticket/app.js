@@ -51,7 +51,8 @@
     heroCollapsed: false,
     modalProductId: null,
     modalDays: 14,
-    visibleLimit: 30,
+    page: 1,
+    pageSize: 30,
   };
 
   const CATEGORIES = [
@@ -795,7 +796,7 @@
     bar.querySelectorAll(".cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.category = btn.dataset.cat;
-        state.visibleLimit = 30;
+        state.page = 1;
         renderCategories();
         renderListings();
       });
@@ -866,12 +867,37 @@
       return;
     }
 
-    const visibleItems = items.slice(0, state.visibleLimit);
-    const remaining = items.length - visibleItems.length;
-    if (loadMoreWrap && loadMoreBtn) {
-      loadMoreWrap.classList.toggle("hidden", remaining <= 0);
-      if (remaining > 0) {
-        loadMoreBtn.textContent = `載入更多商品（還有 ${remaining} 筆）`;
+    const totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    const visibleItems = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+    if (loadMoreWrap) {
+      loadMoreWrap.classList.toggle("hidden", totalPages <= 1);
+      if (totalPages > 1) {
+        const btn = (label, pg, opts = {}) =>
+          `<button type="button" class="page-btn${opts.active ? " active" : ""}" data-page="${pg}" ${opts.disabled ? "disabled" : ""} aria-label="${opts.aria || label}">${label}</button>`;
+        let pages = "";
+        for (let pg = 1; pg <= totalPages; pg++) {
+          if (pg === 1 || pg === totalPages || Math.abs(pg - state.page) <= 1) {
+            pages += btn(String(pg), pg, { active: pg === state.page, aria: `第 ${pg} 頁` });
+          } else if (!pages.endsWith("…")) {
+            pages += `<span class="page-ellipsis">…</span>`;
+          }
+        }
+        loadMoreWrap.innerHTML =
+          `<nav class="pagination" aria-label="商品清單分頁">` +
+          btn("‹ 上一頁", state.page - 1, { disabled: state.page <= 1 }) +
+          pages +
+          btn("下一頁 ›", state.page + 1, { disabled: state.page >= totalPages }) +
+          `<span class="page-info">第 ${state.page} / ${totalPages} 頁</span></nav>`;
+        loadMoreWrap.querySelectorAll(".page-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            const pg = Number(b.dataset.page);
+            if (!pg || pg === state.page) return;
+            state.page = pg;
+            renderListings();
+            document.querySelector(".inventory-column")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        });
       }
     }
 
@@ -1393,7 +1419,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.search = e.target.value;
-        state.visibleLimit = 30;
+        state.page = 1;
         renderCategories();
         renderListings();
       }, 200);
@@ -1413,14 +1439,14 @@
     // 篩選開關
     document.getElementById("filter-available").addEventListener("change", (e) => {
       state.onlyAvailable = e.target.checked;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderCategories();
       renderListings();
     });
 
     document.getElementById("filter-below-avg").addEventListener("change", (e) => {
       state.onlyBelowAvg = e.target.checked;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderCategories();
       renderListings();
     });
@@ -1428,17 +1454,10 @@
     // 排序
     document.getElementById("sort-select").addEventListener("change", (e) => {
       state.sort = e.target.value;
-      state.visibleLimit = 30;
+      state.page = 1;
       renderListings();
     });
 
-    const loadMoreBtn = document.getElementById("ticket-load-more-btn");
-    if (loadMoreBtn) {
-      loadMoreBtn.addEventListener("click", () => {
-        state.visibleLimit += 30;
-        renderListings();
-      });
-    }
 
     // 列表 / 卡片切換
     document.querySelectorAll(".view-switcher .seg-btn").forEach((btn) => {
