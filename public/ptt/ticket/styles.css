@@ -3079,10 +3079,10 @@ html[data-theme="dark"] .board-status-banner {
   .col-actions { flex-wrap: wrap; }
 }
 
-/* Pagination (replaces load-more) */
-.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-.page-btn { min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
-.page-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.page-btn:disabled { opacity: .45; cursor: default; }
-.page-ellipsis { color: var(--text-muted); padding: 0 2px; }
-.page-info { font-size: 13px; color: var(--text-muted); margin-left: 6px; }
+/* Pagination — 與二手/贈送頁 (market.css) 一致 */
+.pagination-bar { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 20px; flex-wrap: nowrap; }
+.page-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
+.page-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.page-btn:disabled { opacity: .45; cursor: not-allowed; }
+.page-jump-wrap { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.page-jump-input { width: 48px; height: 36px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text); text-align: center; font-size: 14px; }
