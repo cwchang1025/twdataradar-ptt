@@ -215,7 +215,7 @@ export function renderTicketMainPage(
             let dealHtml = isLocal
               ? '<span class="deal-none">地方板刊登</span>'
               : '<span class="deal-none">即時報價</span>';
-            if (!isLocal && item.standardProductId && exportedProducts[item.standardProductId]) {
+            if ((!isLocal || item.deliveryMode === "online") && item.standardProductId && exportedProducts[item.standardProductId]) {
               const prod = exportedProducts[item.standardProductId];
               const s7 = summarizeHistoryWindow(prod.history, 7, prod.decimals ?? 1);
               if (s7) {
@@ -268,7 +268,7 @@ export function renderTicketMainPage(
 
   const availCountByPid: Record<string, number> = {};
   for (const it of available) {
-    if (it.source !== "local" && it.standardProductId) {
+    if ((it.source !== "local" || it.deliveryMode === "online") && it.standardProductId) {
       availCountByPid[it.standardProductId] = (availCountByPid[it.standardProductId] || 0) + 1;
     }
   }

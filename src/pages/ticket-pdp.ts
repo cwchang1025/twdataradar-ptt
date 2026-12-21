@@ -32,7 +32,7 @@ export function renderTicketPdpPage(
   const availableOffers = (listingsPayload.listings || [])
     .filter(
       (o) =>
-        o.source !== "local" &&
+        (o.source !== "local" || o.deliveryMode === "online") &&
         o.standardProductId === productId &&
         o.status === "available"
     )
@@ -134,11 +134,15 @@ export function renderTicketPdpPage(
     .map((o) => {
       const post = postsMap[o.postId];
       const pttUrl = post?.pttUrl || "https://www.ptt.cc/bbs/e-coupon/index.html";
-      const author = post?.author || "—";
+      const author = o.author || post?.author || "—";
+      const boardTag =
+        o.source === "local" && o.boardLabel
+          ? ` <span class="source-board-tag">${escapeHtml(o.boardLabel)}</span>`
+          : "";
       const bulk = o.bulkOnly ? ' <span class="bulk-tag">限全收</span>' : "";
       const exp = o.expiryDate ? o.expiryDate.replace(/-/g, "/") : "未標明";
       return (
-        `<tr><td class="pdp-title-cell"><strong>${escapeHtml(o.title)}</strong>${bulk}</td>` +
+        `<tr><td class="pdp-title-cell"><strong>${escapeHtml(o.title)}</strong>${boardTag}${bulk}</td>` +
         `<td class="num" style="font-weight:800;">${escapeHtml(o.priceDisplay)}</td>` +
         `<td>${escapeHtml(o.quantityText || "未標明")}</td>` +
         `<td>${escapeHtml(exp)}</td>` +

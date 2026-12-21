@@ -265,7 +265,12 @@
     const avgVal = roundByDecimals(avgRaw, product.decimals);
 
     const liveOffers = LISTINGS.filter(
-      (item) => item.standardProductId === productId && item.status === "available"
+      (item) =>
+        (item.source !== "local" || item.deliveryMode === "online") &&
+        item.standardProductId === productId &&
+        item.status === "available" &&
+        item.unitPriceValue != null &&
+        Number(item.unitPriceValue) > 0
     );
 
     const higherBetter = isRateProduct(product);
@@ -965,12 +970,12 @@
     visibleItems.forEach((item, index) => {
       const post = POSTS[item.postId];
       const isLocal = item.source === "local";
-      const deal = isLocal ? null : getDealInfo(item);
+      const deal = isLocal && item.deliveryMode !== "online" ? null : getDealInfo(item);
       const siblingCount = getPostItemsCount(item.postId) - 1;
       const isUrgentExpiry = item.expiryDaysLeft <= 7;
 
       let dealBadgeHtml;
-      if (isLocal) {
+      if (isLocal && !deal) {
         dealBadgeHtml = `<span class="deal-none">地方板刊登</span>`;
       } else if (!deal) {
         dealBadgeHtml = `<span class="deal-none">冷門單筆・無均價</span>`;
@@ -1241,11 +1246,16 @@
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                       <strong class="num" style="font-size:16px;">${escapeHtml(item.priceDisplay)}</strong>
                       <span class="status-badge status-available">${escapeHtml(item.quantityText)}</span>
+                      ${
+                        item.source === "local" && item.boardLabel
+                          ? `<span class="source-board-tag">${escapeHtml(item.boardLabel)}</span>`
+                          : ""
+                      }
                       ${item.bulkOnly ? `<span class="bulk-tag">限全收</span>` : ""}
                       <span class="muted-small">兌換期限：${escapeHtml(expText)}</span>
                     </div>
                     <div class="muted-small" style="margin-top:3px;">
-                      賣家 <strong>${escapeHtml(post.author)}</strong> · ${formatMinutesAgo(
+                      賣家 <strong>${escapeHtml(item.author || (post ? post.author : "—"))}</strong> · ${formatMinutesAgo(
                 item.postedMinutesAgo
               )} · ${escapeHtml(item.specNote)}
                     </div>
