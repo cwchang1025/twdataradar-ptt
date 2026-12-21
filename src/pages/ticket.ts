@@ -126,7 +126,19 @@ export function renderTicketMainPage(
   marketTicketsPayload: MarketPayload | null = null
 ): string {
   const twNow = taiwanNowParts();
-  const merged = mergeTicketListings(listingsPayload, marketTicketsPayload);
+  const isUnifiedPayload =
+    Boolean(listingsPayload.includesLocalMarket) ||
+    listingsPayload.schemaVersion === "2.0" ||
+    (listingsPayload.listings || []).some((it) => it.source === "local");
+  const merged = isUnifiedPayload
+    ? {
+        listings: (listingsPayload.listings || []).map((it) => ({
+          ...it,
+          source: it.source || "ecoupon",
+        })),
+        posts: listingsPayload.posts || {},
+      }
+    : mergeTicketListings(listingsPayload, marketTicketsPayload);
   const postsMap = merged.posts;
   const exportedProducts = trendsPayload.standardProducts || {};
 
@@ -159,7 +171,7 @@ export function renderTicketMainPage(
             const post = postsMap[item.postId];
             const isLocal = item.source === "local";
             const pttUrl = post?.pttUrl || "https://www.ptt.cc/bbs/e-coupon/index.html";
-            const author = post?.author || "—";
+            const author = item.author || post?.author || "—";
             const expRaw = String(item.expiryDate || "未標明");
             const expDays = item.liveExpiryDaysLeft;
             let expHtml: string;

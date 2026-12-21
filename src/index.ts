@@ -251,14 +251,18 @@ app.get("/ptt/give/:slug/", (c) =>
 
 app.get("/ptt/ticket/", (c) =>
   withEdgeCache(c, async () => {
-    const [listings, trends, marketTickets] = await Promise.all([
+    const [listings, trends] = await Promise.all([
       readR2Json<TicketListingsPayload>(c.env.DATA_BUCKET, R2_KEYS.listings),
       readR2Json<TicketTrendsPayload>(c.env.DATA_BUCKET, R2_KEYS.trends),
-      readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets),
     ]);
     if (!listings || !trends) {
       return renderServiceUnavailable("PTT 票券交易行情資料同步中");
     }
+    const isUnified =
+      Boolean(listings.includesLocalMarket) || listings.schemaVersion === "2.0";
+    const marketTickets = isUnified
+      ? null
+      : await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets);
     return htmlResponse(renderTicketMainPage(listings, trends, marketTickets));
   })
 );

@@ -30,15 +30,30 @@ export function renderTicketPdpPage(
 
   const postsMap = listingsPayload.posts || {};
   const availableOffers = (listingsPayload.listings || [])
-    .filter((o) => o.standardProductId === productId && o.status === "available")
+    .filter(
+      (o) =>
+        o.source !== "local" &&
+        o.standardProductId === productId &&
+        o.status === "available"
+    )
     .map((o) => ({
       ...o,
       liveExpiryDaysLeft: computeLiveExpiryDaysLeft(o, twNow.dateStr),
     }))
     .filter((o) => o.liveExpiryDaysLeft >= 0)
     .sort((a, b) => {
-      const pa = Number(a.unitPriceValue || (isRate ? 0 : 999999));
-      const pb = Number(b.unitPriceValue || (isRate ? 0 : 999999));
+      const pa =
+        a.unitPriceValue != null && Number(a.unitPriceValue) > 0
+          ? Number(a.unitPriceValue)
+          : isRate
+          ? 0
+          : 999999;
+      const pb =
+        b.unitPriceValue != null && Number(b.unitPriceValue) > 0
+          ? Number(b.unitPriceValue)
+          : isRate
+          ? 0
+          : 999999;
       if (pa !== pb) return isRate ? pb - pa : pa - pb;
       return Number(a.postedMinutesAgo || 999999) - Number(b.postedMinutesAgo || 999999);
     });

@@ -301,6 +301,7 @@
   // 計算單一商品與近 7 天加權均價的差異（一般品項越低越划算；匯率品項 1:XXX 越高越划算）
   function getDealInfo(item) {
     if (!item.standardProductId) return null;
+    if (item.unitPriceValue == null || !(Number(item.unitPriceValue) > 0)) return null;
     if (dealCache.has(item.id)) return dealCache.get(item.id);
 
     const stats7 = computeProductStats(item.standardProductId, 7);
@@ -357,6 +358,7 @@
   }
 
   function getPriceGroupOrder(item) {
+    if (item.unitPriceValue == null || !(Number(item.unitPriceValue) > 0)) return 5;
     if (item.priceType === "cash") return 0;
     if (item.priceType === "rate") return 1;
     if (item.priceType === "per1k") return 2;
@@ -812,6 +814,7 @@
         item.boardLabel || "",
         item.locationLabel || "",
         (item.cities || []).join(" "),
+        item.author || "",
         post ? post.author : "",
         post ? post.title : "",
         post ? post.meetupSummary || "" : "",
@@ -865,9 +868,11 @@
       if (state.sort === "newest") return a.postedMinutesAgo - b.postedMinutesAgo;
 
       if (state.sort === "price-asc" || state.sort === "price-desc") {
-        // 先按計價類型分組（現金單價優先，避免匯率、每千點、折數與現金元混排失真）
-        const groupDiff = getPriceGroupOrder(a) - getPriceGroupOrder(b);
-        if (groupDiff !== 0) return groupDiff;
+        // 先按計價類型分組（現金單價優先，無數值報價如面議固定排在最後）
+        const groupA = getPriceGroupOrder(a);
+        const groupB = getPriceGroupOrder(b);
+        if (groupA !== groupB) return groupA - groupB;
+        if (groupA === 5) return (a.postedMinutesAgo || 0) - (b.postedMinutesAgo || 0);
         const isRate = a.priceType === "rate";
         if (state.sort === "price-asc") {
           return isRate ? b.unitPriceValue - a.unitPriceValue : a.unitPriceValue - b.unitPriceValue;
@@ -1041,7 +1046,7 @@
             </button>
             <div class="item-spec">${escapeHtml(item.specNote)}</div>
             <div class="item-sub-meta">
-              <span>賣家 <strong>${escapeHtml(post ? post.author : "—")}</strong></span>
+              <span>賣家 <strong>${escapeHtml(item.author || (post ? post.author : "—"))}</strong></span>
               <span>· ${formatMinutesAgo(item.postedMinutesAgo)}</span>
               ${item.tags.map((t) => `<span class="meta-chip">${escapeHtml(t)}</span>`).join("")}
             </div>
@@ -1434,34 +1439,44 @@
   async function tryLoadRemoteJson() {
     if (!window.location.protocol.startsWith("http")) return false;
     try {
-      const [listRes, trendRes, localRes] = await Promise.all([
+      const [listRes, trendRes] = await Promise.all([
         fetch("data/listings.json", { cache: "no-cache" }),
         fetch("data/trends.json", { cache: "no-cache" }),
-        fetch("data/market-tickets.json", { cache: "no-cache" }).catch(() => null),
       ]);
       if (!listRes.ok || !trendRes.ok) return false;
       const listJson = await listRes.json();
       const trendJson = await trendRes.json();
       if (!Array.isArray(listJson.listings) || listJson.listings.length === 0) return false;
 
-      let localJson = null;
-      if (localRes && localRes.ok) {
-        try {
-          localJson = await localRes.json();
-        } catch (_) {}
+      const isUnified =
+        Boolean(listJson.includesLocalMarket) ||
+        listJson.schemaVersion === "2.0" ||
+        listJson.listings.some((it) => it && it.source === "local");
+
+      if (isUnified) {
+        LISTINGS = listJson.listings.map((it) => ({ ...it, source: it.source || "ecoupon" }));
+        POSTS = listJson.posts || {};
+      } else {
+        const localRes = await fetch("data/market-tickets.json", { cache: "no-cache" }).catch(() => null);
+        let localJson = null;
+        if (localRes && localRes.ok) {
+          try {
+            localJson = await localRes.json();
+          } catch (_) {}
+        }
+        const ecouponListings = listJson.listings.map((it) => ({ ...it, source: "ecoupon" }));
+        const localListings =
+          localJson && Array.isArray(localJson.listings)
+            ? localJson.listings.map((it) => ({ ...it, source: "local" }))
+            : [];
+        LISTINGS = [...ecouponListings, ...localListings];
+        POSTS = {
+          ...(listJson.posts || {}),
+          ...(localJson && localJson.posts ? localJson.posts : {}),
+        };
       }
 
-      const ecouponListings = listJson.listings.map((it) => ({ ...it, source: "ecoupon" }));
-      const localListings =
-        localJson && Array.isArray(localJson.listings)
-          ? localJson.listings.map((it) => ({ ...it, source: "local" }))
-          : [];
-      LISTINGS = [...ecouponListings, ...localListings];
       dropExpiredListings();
-      POSTS = {
-        ...(listJson.posts || {}),
-        ...(localJson && localJson.posts ? localJson.posts : {}),
-      };
       AFFILIATE_DEALS = listJson.affiliateDeals || AFFILIATE_DEALS;
       LAST_SYNC_TEXT = listJson.lastSyncText || LAST_SYNC_TEXT;
       GENERATED_AT = listJson.generatedAt || GENERATED_AT;

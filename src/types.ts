@@ -92,15 +92,16 @@ export interface MarketPayload {
 export interface TicketListing {
   id: string;
   postId: string;
+  author?: string;
   standardProductId: string | null;
   brand: string;
   priceType: string;
   currency: string;
   title: string;
   specNote: string;
-  price: number;
+  price: number | null;
   priceDisplay: string;
-  unitPriceValue: number;
+  unitPriceValue: number | null;
   bulkOnly: boolean;
   isNearExpiry: boolean;
   quantity: number | string;
@@ -147,10 +148,17 @@ export interface AdaptedMarketTicketsPayload {
 
 export interface TicketListingsPayload {
   schemaVersion?: string;
+  includesLocalMarket?: boolean;
   generatedAt: string;
   latestPostAt: string | null;
   lastSyncText: string;
   dataSource: string;
+  counts?: {
+    total: number;
+    active: number;
+    ecouponActive: number;
+    localActive: number;
+  };
   posts: Record<string, TicketPost>;
   listings: TicketListing[];
   affiliateDeals?: unknown[];
@@ -202,6 +210,7 @@ export interface MetaStats {
   marketTicketActiveCount?: number;
   marketTotalItems?: number;
   ticketActiveCount?: number;
+  ticketCombinedActiveCount?: number;
   ticketTotalListings?: number;
   ticketProductCount?: number;
   lastMarketSync?: string;

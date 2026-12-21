@@ -4,8 +4,11 @@ import type { MetaStats } from "../types";
 
 export function renderPttHubPage(stats: MetaStats | null): string {
   const totalTicketCount =
-    typeof stats?.ticketActiveCount === "number"
-      ? stats.ticketActiveCount + (typeof stats?.marketTicketActiveCount === "number" ? stats.marketTicketActiveCount : 0)
+    typeof stats?.ticketCombinedActiveCount === "number"
+      ? stats.ticketCombinedActiveCount
+      : typeof stats?.ticketActiveCount === "number"
+      ? stats.ticketActiveCount +
+        (typeof stats?.marketTicketActiveCount === "number" ? stats.marketTicketActiveCount : 0)
       : null;
   const ticketPill =
     totalTicketCount !== null
