@@ -871,33 +871,33 @@
     if (state.page > totalPages) state.page = totalPages;
     const visibleItems = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
     if (loadMoreWrap) {
+      // 與二手/贈送頁一致的分頁排版：上一頁 + 頁碼跳轉輸入 + 下一頁
       loadMoreWrap.classList.toggle("hidden", totalPages <= 1);
       if (totalPages > 1) {
-        const btn = (label, pg, opts = {}) =>
-          `<button type="button" class="page-btn${opts.active ? " active" : ""}" data-page="${pg}" ${opts.disabled ? "disabled" : ""} aria-label="${opts.aria || label}">${label}</button>`;
-        let pages = "";
-        for (let pg = 1; pg <= totalPages; pg++) {
-          if (pg === 1 || pg === totalPages || Math.abs(pg - state.page) <= 1) {
-            pages += btn(String(pg), pg, { active: pg === state.page, aria: `第 ${pg} 頁` });
-          } else if (!pages.endsWith("…")) {
-            pages += `<span class="page-ellipsis">…</span>`;
-          }
-        }
         loadMoreWrap.innerHTML =
-          `<nav class="pagination" aria-label="商品清單分頁">` +
-          btn("‹ 上一頁", state.page - 1, { disabled: state.page <= 1 }) +
-          pages +
-          btn("下一頁 ›", state.page + 1, { disabled: state.page >= totalPages }) +
-          `<span class="page-info">第 ${state.page} / ${totalPages} 頁</span></nav>`;
-        loadMoreWrap.querySelectorAll(".page-btn").forEach((b) => {
-          b.addEventListener("click", () => {
-            const pg = Number(b.dataset.page);
-            if (!pg || pg === state.page) return;
-            state.page = pg;
-            renderListings();
-            document.querySelector(".inventory-column")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          });
+          `<nav class="pagination-bar" aria-label="商品列表分頁">` +
+          `<button type="button" class="page-btn page-prev" data-page="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>上一頁</button>` +
+          `<label class="page-jump-wrap"><span>第</span>` +
+          `<input type="number" id="ticket-page-jump-input" class="page-jump-input num" inputmode="numeric" min="1" max="${totalPages}" value="${state.page}" aria-label="輸入頁碼跳轉（共 ${totalPages} 頁）" />` +
+          `<span class="num">/ ${totalPages} 頁</span></label>` +
+          `<button type="button" class="page-btn page-next" data-page="${state.page + 1}" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button></nav>`;
+        const goToPage = (pg) => {
+          if (!Number.isFinite(pg) || pg < 1 || pg > totalPages || pg === state.page) return;
+          state.page = pg;
+          const url = new URL(window.location.href);
+          if (pg > 1) url.searchParams.set("page", String(pg)); else url.searchParams.delete("page");
+          window.history.replaceState(null, "", url);
+          renderListings();
+          document.querySelector(".inventory-column")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
+        loadMoreWrap.querySelectorAll("[data-page]").forEach((b) => {
+          b.addEventListener("click", () => { if (!b.disabled) goToPage(Number(b.dataset.page)); });
         });
+        const jumpInput = document.getElementById("ticket-page-jump-input");
+        if (jumpInput) {
+          jumpInput.addEventListener("keydown", (e) => { if (e.key === "Enter") goToPage(Number.parseInt(jumpInput.value, 10)); });
+          jumpInput.addEventListener("blur", () => goToPage(Number.parseInt(jumpInput.value, 10)));
+        }
       }
     }
 
