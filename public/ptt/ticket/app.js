@@ -42,6 +42,8 @@
   const state = {
     search: "",
     category: "全部",
+    source: "all", // "all" | "ecoupon" | "local"
+    region: "all", // "all" | "online" | <city>
     onlyAvailable: true,
     onlyBelowAvg: false,
     sort: "newest",
@@ -211,7 +213,10 @@
       }
     }
     if (newestAgeMins === null && LISTINGS.length > 0) {
-      newestAgeMins = Math.min(...LISTINGS.map((x) => x.postedMinutesAgo || 0));
+      const ecouponItems = LISTINGS.filter((x) => x.source !== "local");
+      if (ecouponItems.length > 0) {
+        newestAgeMins = Math.min(...ecouponItems.map((x) => x.postedMinutesAgo || 0));
+      }
     }
 
     // 若最新交易文已超過 12 小時未更新（例如看板唯讀中），自動顯示溫和提醒
@@ -738,8 +743,54 @@
 
   // ---------- 篩選、分類與商品庫存清單 ----------
 
+  function populateRegionSelect() {
+    const sel = document.getElementById("region-select");
+    if (!sel) return;
+    const cityCounts = {};
+    LISTINGS.forEach((item) => {
+      if (item.source !== "local") return;
+      if (state.onlyAvailable && item.status !== "available") return;
+      (item.cities || []).forEach((c) => {
+        if (!c) return;
+        cityCounts[c] = (cityCounts[c] || 0) + 1;
+      });
+    });
+    const prev = state.region;
+    const sortedCities = Object.entries(cityCounts).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")
+    );
+    const options = [
+      `<option value="all">全部地區</option>`,
+      `<option value="online">線上轉贈</option>`,
+      ...sortedCities.map(
+        ([city, cnt]) =>
+          `<option value="${escapeHtml(city)}">${escapeHtml(city)} (${cnt})</option>`
+      ),
+    ];
+    sel.innerHTML = options.join("");
+    if (prev !== "all" && prev !== "online" && !cityCounts[prev]) {
+      state.region = "all";
+    }
+    sel.value = state.region;
+  }
+
   function matchesFilters(item, { ignoreCategory = false } = {}) {
     if (state.onlyAvailable && item.status !== "available") return false;
+    if (state.source === "ecoupon" && item.source === "local") return false;
+    if (state.source === "local" && item.source !== "local") return false;
+
+    if (state.region === "online") {
+      if (item.source === "local" && item.deliveryMode !== "online") return false;
+    } else if (state.region !== "all") {
+      if (
+        item.source !== "local" ||
+        !Array.isArray(item.cities) ||
+        !item.cities.includes(state.region)
+      ) {
+        return false;
+      }
+    }
+
     if (!ignoreCategory && state.category !== "全部" && item.brand !== state.category) {
       return false;
     }
@@ -757,9 +808,13 @@
         item.title,
         item.brand,
         item.specNote,
-        item.tags.join(" "),
+        (item.tags || []).join(" "),
+        item.boardLabel || "",
+        item.locationLabel || "",
+        (item.cities || []).join(" "),
         post ? post.author : "",
         post ? post.title : "",
+        post ? post.meetupSummary || "" : "",
         std ? std.name : "",
         std ? std.shortName : "",
         std && std.aliases ? std.aliases.join(" ") : "",
@@ -904,12 +959,15 @@
     const htmlParts = [];
     visibleItems.forEach((item, index) => {
       const post = POSTS[item.postId];
-      const deal = getDealInfo(item);
+      const isLocal = item.source === "local";
+      const deal = isLocal ? null : getDealInfo(item);
       const siblingCount = getPostItemsCount(item.postId) - 1;
       const isUrgentExpiry = item.expiryDaysLeft <= 7;
 
       let dealBadgeHtml;
-      if (!deal) {
+      if (isLocal) {
+        dealBadgeHtml = `<span class="deal-none">地方板刊登</span>`;
+      } else if (!deal) {
         dealBadgeHtml = `<span class="deal-none">冷門單筆・無均價</span>`;
       } else if (item.status !== "available") {
         // 已售出／洽中不顯示「🔥 低於均價」推薦徽章，只顯示純行情參考
@@ -925,14 +983,36 @@
           ? item.expiryDate
           : item.expiryDate.replace(/-/g, "/");
 
-      const expiryHtml =
-        item.expiryDate === "無期限"
-          ? `<span class="expiry-label">兌換期限：</span><strong class="num">無期限</strong><span class="expiry-sub">（長期可用）</span>`
-          : item.expiryDate === "未標明"
-          ? `<span class="expiry-label">兌換期限：</span><span class="expiry-sub">未標明</span>`
-          : isUrgentExpiry
-          ? `<span class="expiry-label">兌換期限：</span><span class="expiry-urgent">⚠ ${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
-          : `<span class="expiry-label">兌換期限：</span><strong class="num">${expiryDateText} 到期</strong><span class="expiry-sub">（剩 ${item.expiryDaysLeft} 天）</span>`;
+      let expiryHtml;
+      if (isLocal) {
+        const locPrefix =
+          item.deliveryMode === "online"
+            ? "🌐 "
+            : item.deliveryMode === "shipping_only"
+            ? "📦 "
+            : "📍 ";
+        const locLine = `<div class="ticket-loc-line">${locPrefix}${escapeHtml(
+          item.locationLabel || "站內信約"
+        )}</div>`;
+        if (item.expiryDate !== "未標明" && item.expiryDate !== "無期限") {
+          expiryHtml = `${locLine}<span class="expiry-sub">${
+            isUrgentExpiry
+              ? `<span class="expiry-urgent">⚠ ${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
+              : `${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）`
+          }</span>`;
+        } else {
+          expiryHtml = locLine;
+        }
+      } else {
+        expiryHtml =
+          item.expiryDate === "無期限"
+            ? `<span class="expiry-label">兌換期限：</span><strong class="num">無期限</strong><span class="expiry-sub">（長期可用）</span>`
+            : item.expiryDate === "未標明"
+            ? `<span class="expiry-label">兌換期限：</span><span class="expiry-sub">未標明</span>`
+            : isUrgentExpiry
+            ? `<span class="expiry-label">兌換期限：</span><span class="expiry-urgent">⚠ ${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
+            : `<span class="expiry-label">兌換期限：</span><strong class="num">${expiryDateText} 到期</strong><span class="expiry-sub">（剩 ${item.expiryDaysLeft} 天）</span>`;
+      }
 
       htmlParts.push(`
         <article class="item-row ${item.status === "sold" ? "is-sold" : ""}">
@@ -944,6 +1024,11 @@
           <div class="col-info">
             <div class="item-top-meta">
               <span class="brand-tag">${escapeHtml(item.brand)}</span>
+              ${
+                isLocal && item.boardLabel
+                  ? `<span class="source-board-tag">${escapeHtml(item.boardLabel)}</span>`
+                  : ""
+              }
               ${item.bulkOnly ? `<span class="bulk-tag">限全收</span>` : ""}
               ${
                 siblingCount > 0
@@ -1291,13 +1376,19 @@
 
     modalBody.innerHTML = `
       <div class="post-meta-box">
-        <p><strong>賣家 ID：</strong>${escapeHtml(post.author)} · 發文 ${formatMinutesAgo(
-      post.postedMinutesAgo
-    )}（最後編輯於 ${formatMinutesAgo(post.lastEditedMinutesAgo)}）</p>
-        <p><strong>付款方式：</strong>${escapeHtml(post.paymentMethods.join(" / "))}　<strong>交付方式：</strong>${escapeHtml(
-      post.deliveryMethods.join(" / ")
-    )}</p>
-        <p><strong>摘要備註：</strong>${escapeHtml(post.note)}</p>
+        ${
+          post.source === "local"
+            ? `<p><strong>看板來源：</strong>${escapeHtml(post.boardLabel || "地方板")}　<strong>賣家 ID：</strong>${escapeHtml(post.author)} · 發文 ${formatMinutesAgo(post.postedMinutesAgo)}</p>
+               <p><strong>交付／面交方式：</strong>${escapeHtml(post.meetupSummary || (post.deliveryMethods || []).join(" / ") || "站內信約定")}</p>
+               <p><strong>摘要備註：</strong>${escapeHtml(post.note || "詳見 PTT 原文")}</p>`
+            : `<p><strong>賣家 ID：</strong>${escapeHtml(post.author)} · 發文 ${formatMinutesAgo(
+                post.postedMinutesAgo
+              )}（最後編輯於 ${formatMinutesAgo(post.lastEditedMinutesAgo)}）</p>
+               <p><strong>付款方式：</strong>${escapeHtml((post.paymentMethods || []).join(" / "))}　<strong>交付方式：</strong>${escapeHtml(
+                (post.deliveryMethods || []).join(" / ")
+              )}</p>
+               <p><strong>摘要備註：</strong>${escapeHtml(post.note || "")}</p>`
+        }
       </div>
 
       <div>
@@ -1343,18 +1434,34 @@
   async function tryLoadRemoteJson() {
     if (!window.location.protocol.startsWith("http")) return false;
     try {
-      const [listRes, trendRes] = await Promise.all([
+      const [listRes, trendRes, localRes] = await Promise.all([
         fetch("data/listings.json", { cache: "no-cache" }),
         fetch("data/trends.json", { cache: "no-cache" }),
+        fetch("data/market-tickets.json", { cache: "no-cache" }).catch(() => null),
       ]);
       if (!listRes.ok || !trendRes.ok) return false;
       const listJson = await listRes.json();
       const trendJson = await trendRes.json();
       if (!Array.isArray(listJson.listings) || listJson.listings.length === 0) return false;
 
-      LISTINGS = listJson.listings;
+      let localJson = null;
+      if (localRes && localRes.ok) {
+        try {
+          localJson = await localRes.json();
+        } catch (_) {}
+      }
+
+      const ecouponListings = listJson.listings.map((it) => ({ ...it, source: "ecoupon" }));
+      const localListings =
+        localJson && Array.isArray(localJson.listings)
+          ? localJson.listings.map((it) => ({ ...it, source: "local" }))
+          : [];
+      LISTINGS = [...ecouponListings, ...localListings];
       dropExpiredListings();
-      POSTS = listJson.posts || {};
+      POSTS = {
+        ...(listJson.posts || {}),
+        ...(localJson && localJson.posts ? localJson.posts : {}),
+      };
       AFFILIATE_DEALS = listJson.affiliateDeals || AFFILIATE_DEALS;
       LAST_SYNC_TEXT = listJson.lastSyncText || LAST_SYNC_TEXT;
       GENERATED_AT = listJson.generatedAt || GENERATED_AT;
@@ -1362,6 +1469,7 @@
       STANDARD_PRODUCTS = trendJson.standardProducts || {};
       normalizeRateProductsInPlace();
       refreshLiveRelativeTimes();
+      LISTINGS.sort((a, b) => (a.postedMinutesAgo || 0) - (b.postedMinutesAgo || 0));
       statsCache.clear();
       dealCache.clear();
       state.heroProductId = pickDefaultHeroProductId();
@@ -1382,6 +1490,8 @@
     const paramProduct = urlParams.get("product");
     const paramQuery = urlParams.get("q");
     const paramBrand = urlParams.get("brand");
+    const paramSource = urlParams.get("source");
+    const paramRegion = urlParams.get("region");
     if (paramProduct && STANDARD_PRODUCTS[paramProduct]) {
       state.heroProductId = paramProduct;
     } else if (!state.heroProductId) {
@@ -1389,6 +1499,15 @@
     }
     if (paramBrand && CATEGORIES.includes(paramBrand)) {
       state.category = paramBrand;
+    }
+    if (paramSource && ["all", "ecoupon", "local"].includes(paramSource)) {
+      state.source = paramSource;
+      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.source === paramSource);
+      });
+    }
+    if (paramRegion && paramRegion.trim()) {
+      state.region = paramRegion.trim();
     }
     if (paramQuery) {
       state.search = paramQuery.trim();
@@ -1439,6 +1558,25 @@
     // 篩選開關
     document.getElementById("filter-available").addEventListener("change", (e) => {
       state.onlyAvailable = e.target.checked;
+      state.page = 1;
+      populateRegionSelect();
+      renderCategories();
+      renderListings();
+    });
+
+    document.querySelectorAll("#source-switcher .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.source = btn.dataset.source || "all";
+        state.page = 1;
+        renderCategories();
+        renderListings();
+      });
+    });
+
+    document.getElementById("region-select")?.addEventListener("change", (e) => {
+      state.region = e.target.value || "all";
       state.page = 1;
       renderCategories();
       renderListings();
@@ -1534,10 +1672,12 @@
     if (hasLoadedData) {
       renderBoardStatusBanner();
       renderHeroTrend();
+      populateRegionSelect();
       renderCategories();
       renderListings();
       renderSidebar();
     } else {
+      populateRegionSelect();
       renderCategories();
     }
 

@@ -23,7 +23,7 @@ import {
 export function renderTradeMainPage(payload: MarketPayload): string {
   const tradeItems = getActiveMarketItems(
     payload.ITEMS || [],
-    (it) => it.intent === "sell"
+    (it) => it.intent === "sell" && it.category !== "票券/點數"
   );
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
@@ -165,6 +165,7 @@ ${renderPaginationBarHtml()}
           <a href="/ptt/trade/3c/">3C／影音商品</a>
           <a href="/ptt/trade/appliances/">二手家電</a>
           <a href="/ptt/trade/furniture/">二手家具</a>
+          <a href="/ptt/ticket/">找票券與點數 →</a>
           <a href="/ptt/swap/">看全部以物易物 →</a>
           <a href="/ptt/give/">看全部免費贈送 →</a>
         </div>

@@ -110,6 +110,12 @@ export interface TicketListing {
   postedAt: string | null;
   postedMinutesAgo: number;
   updatedMinutesAgo: number;
+  source?: "ecoupon" | "local";
+  sourceBoard?: string;
+  boardLabel?: string;
+  deliveryMode?: DeliveryMode | string;
+  cities?: string[];
+  locationLabel?: string;
 }
 
 export interface TicketPost {
@@ -124,6 +130,17 @@ export interface TicketPost {
   paymentMethods: string[];
   deliveryMethods: string[];
   note: string;
+  source?: "ecoupon" | "local";
+  boardLabel?: string;
+  city?: string;
+  meetupSummary?: string;
+}
+
+export interface AdaptedMarketTicketsPayload {
+  generatedAt: string;
+  lastSyncText: string;
+  posts: Record<string, TicketPost>;
+  listings: TicketListing[];
 }
 
 export interface TicketListingsPayload {

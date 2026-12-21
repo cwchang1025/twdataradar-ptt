@@ -121,7 +121,7 @@ ${extraCssLinks}
           <span>PTT 跨板資訊整合</span>
         </a>
         <nav class="sr-nav" id="sr-nav" aria-label="PTT 跨板資訊整合導覽">
-          ${navLink("ticket", "/ptt/ticket/", "電子票券")}
+          ${navLink("ticket", "/ptt/ticket/", "票券交易")}
           ${navLink("give", "/ptt/give/", "免費贈送")}
           ${navLink("trade", "/ptt/trade/", "二手交易")}
           ${navLink("swap", "/ptt/swap/", "以物易物")}

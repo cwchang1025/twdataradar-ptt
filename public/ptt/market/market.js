@@ -11,12 +11,17 @@
     if (!data) return;
     LAST_SYNC = data.LAST_SYNC || "";
     BOARDS = Array.isArray(data.BOARDS) ? data.BOARDS : [];
-    CATEGORIES = Array.isArray(data.CATEGORIES) && data.CATEGORIES.length > 0 ? data.CATEGORIES : ["全部"];
+    const rawCats =
+      Array.isArray(data.CATEGORIES) && data.CATEGORIES.length > 0 ? data.CATEGORIES : ["全部"];
+    CATEGORIES =
+      PAGE_CFG.scope === "trade" ? rawCats.filter((c) => c !== "票券/點數") : rawCats;
     POSTS = data.POSTS || {};
     ITEMS = (data.ITEMS || []).filter((item) => {
       if (PAGE_CFG.scope === "give") return item.intent === "free";
       if (PAGE_CFG.scope === "swap") return item.intent === "swap";
-      if (PAGE_CFG.scope === "trade") return item.intent === "sell";
+      if (PAGE_CFG.scope === "trade") {
+        return item.intent === "sell" && item.category !== "票券/點數";
+      }
       return true;
     });
     BOARD_BY_ID = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
@@ -2911,7 +2916,7 @@
           if (typeof parsed.ship === "boolean") {
             state.includeShipping = parsed.ship;
           }
-          if (typeof parsed.online === "boolean") {
+          if (PAGE_CFG.scope !== "trade" && typeof parsed.online === "boolean") {
             state.includeOnline = parsed.online;
           }
           return;
@@ -3010,7 +3015,7 @@
     if (shipParam === "1" || shipParam === "true") {
       state.includeShipping = true;
     }
-    if (onlineParam === "1" || onlineParam === "true") {
+    if (PAGE_CFG.scope !== "trade" && (onlineParam === "1" || onlineParam === "true")) {
       state.includeOnline = true;
     }
 

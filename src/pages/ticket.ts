@@ -5,8 +5,10 @@ import {
   escapeHtml,
   taiwanNowParts,
 } from "../lib/r2";
+import { mergeTicketListings } from "../lib/ticket-merge";
 import { renderPttLayout } from "../shell/layout";
 import type {
+  MarketPayload,
   ProductCatalogItem,
   StandardProductTrend,
   TicketListing,
@@ -120,18 +122,32 @@ export function computeLiveExpiryDaysLeft(
 
 export function renderTicketMainPage(
   listingsPayload: TicketListingsPayload,
-  trendsPayload: TicketTrendsPayload
+  trendsPayload: TicketTrendsPayload,
+  marketTicketsPayload: MarketPayload | null = null
 ): string {
   const twNow = taiwanNowParts();
-  const postsMap = listingsPayload.posts || {};
+  const merged = mergeTicketListings(listingsPayload, marketTicketsPayload);
+  const postsMap = merged.posts;
   const exportedProducts = trendsPayload.standardProducts || {};
 
-  const available = (listingsPayload.listings || [])
+  const available = (merged.listings || [])
     .map((it) => ({
       ...it,
       liveExpiryDaysLeft: computeLiveExpiryDaysLeft(it, twNow.dateStr),
     }))
     .filter((it) => it.status === "available" && it.liveExpiryDaysLeft >= 0);
+
+  const cityCounts: Record<string, number> = {};
+  for (const it of available) {
+    if (it.source !== "local") continue;
+    for (const c of it.cities || []) {
+      if (c) cityCounts[c] = (cityCounts[c] || 0) + 1;
+    }
+  }
+  const regionOptionsHtml = Object.entries(cityCounts)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant"))
+    .map(([city, cnt]) => `              <option value="${escapeHtml(city)}">${escapeHtml(city)} (${cnt})</option>`)
+    .join("\n");
 
   const syncLabel = listingsPayload.lastSyncText || twNow.syncLabel;
 
@@ -141,12 +157,31 @@ export function renderTicketMainPage(
           .slice(0, 25)
           .map((item) => {
             const post = postsMap[item.postId];
+            const isLocal = item.source === "local";
             const pttUrl = post?.pttUrl || "https://www.ptt.cc/bbs/e-coupon/index.html";
             const author = post?.author || "—";
             const expRaw = String(item.expiryDate || "未標明");
             const expDays = item.liveExpiryDaysLeft;
             let expHtml: string;
-            if (expRaw === "無期限") {
+            if (isLocal) {
+              const locPrefix =
+                item.deliveryMode === "online"
+                  ? "🌐 "
+                  : item.deliveryMode === "shipping_only"
+                  ? "📦 "
+                  : "📍 ";
+              const locLine = `<div class="ticket-loc-line">${locPrefix}${escapeHtml(
+                item.locationLabel || "站內信約"
+              )}</div>`;
+              if (expRaw !== "未標明" && expRaw !== "無期限") {
+                const expFmt = expRaw.replace(/-/g, "/");
+                expHtml = `${locLine}<span class="expiry-sub">${escapeHtml(
+                  expFmt
+                )} 到期（剩 ${expDays} 天）</span>`;
+              } else {
+                expHtml = locLine;
+              }
+            } else if (expRaw === "無期限") {
               expHtml =
                 '<span class="expiry-label">兌換期限：</span><strong class="num">無期限</strong><span class="expiry-sub">（長期可用）</span>';
             } else if (expRaw === "未標明") {
@@ -165,8 +200,10 @@ export function renderTicketMainPage(
               }
             }
 
-            let dealHtml = '<span class="deal-none">即時報價</span>';
-            if (item.standardProductId && exportedProducts[item.standardProductId]) {
+            let dealHtml = isLocal
+              ? '<span class="deal-none">地方板刊登</span>'
+              : '<span class="deal-none">即時報價</span>';
+            if (!isLocal && item.standardProductId && exportedProducts[item.standardProductId]) {
               const prod = exportedProducts[item.standardProductId];
               const s7 = summarizeHistoryWindow(prod.history, 7, prod.decimals ?? 1);
               if (s7) {
@@ -175,6 +212,10 @@ export function renderTicketMainPage(
               }
             }
 
+            const boardBadge =
+              isLocal && item.boardLabel
+                ? `<span class="source-board-tag">${escapeHtml(item.boardLabel)}</span>`
+                : "";
             const bulkTag = item.bulkOnly ? ' <span class="bulk-tag">限全收</span>' : "";
             const tagsHtml = (item.tags || [])
               .slice(0, 4)
@@ -189,7 +230,7 @@ export function renderTicketMainPage(
               `<div class="col-info">` +
               `<div class="item-top-meta"><span class="brand-tag">${escapeHtml(
                 item.brand || "其他"
-              )}</span>${bulkTag}</div>` +
+              )}</span>${boardBadge}${bulkTag}</div>` +
               `<button type="button" class="item-title-btn" data-open-item="${escapeHtml(
                 item.id
               )}">${escapeHtml(item.title)}</button>` +
@@ -215,7 +256,7 @@ export function renderTicketMainPage(
 
   const availCountByPid: Record<string, number> = {};
   for (const it of available) {
-    if (it.standardProductId) {
+    if (it.source !== "local" && it.standardProductId) {
       availCountByPid[it.standardProductId] = (availCountByPid[it.standardProductId] || 0) + 1;
     }
   }
@@ -310,9 +351,9 @@ export function renderTicketMainPage(
           <input
             type="search"
             id="search-input"
-            placeholder="搜尋商品、品牌、賣家 ID..."
+            placeholder="搜尋商品、品牌、縣市、車站或賣家..."
             autocomplete="off"
-            aria-label="搜尋商品、品牌或賣家 ID"
+            aria-label="搜尋商品、品牌、縣市、車站或賣家"
           />
           <kbd class="search-kbd" aria-hidden="true">/</kbd>
         </div>
@@ -382,6 +423,11 @@ export function renderTicketMainPage(
         <div class="category-bar" id="category-bar" role="tablist" aria-label="品牌分類篩選"></div>
         <div class="toolbar">
           <div class="toolbar-left">
+            <div class="segmented-control source-switcher" id="source-switcher" role="group" aria-label="資料來源">
+              <button type="button" class="seg-btn active" data-source="all">全部來源</button>
+              <button type="button" class="seg-btn" data-source="ecoupon">e-coupon</button>
+              <button type="button" class="seg-btn" data-source="local">地方板</button>
+            </div>
             <label class="toggle-chip">
               <input type="checkbox" id="filter-available" checked />
               <span>只看販售中</span>
@@ -393,6 +439,11 @@ export function renderTicketMainPage(
             <span class="result-count" id="result-count">顯示 ${available.length} 筆商品</span>
           </div>
           <div class="toolbar-right">
+            <select id="region-select" class="sort-select region-select" aria-label="篩選地區或交付方式">
+              <option value="all">全部地區</option>
+              <option value="online">線上轉贈</option>
+${regionOptionsHtml}
+            </select>
             <label class="sort-label" for="sort-select">排序</label>
             <select id="sort-select" class="sort-select">
               <option value="newest">最新上架</option>
@@ -413,7 +464,7 @@ export function renderTicketMainPage(
             <span>狀態 / 庫存</span>
             <span>商品名稱與規格</span>
             <span>價格 / 行情</span>
-            <span>兌換期限</span>
+            <span>期限 / 面交地</span>
             <span>操作</span>
           </div>
           <div id="listings-container" class="listings-container view-list">
@@ -473,7 +524,7 @@ ${sidebarRowsHtml}
         <div class="section-eyebrow">GUIDE &amp; INDEX・電子票券行情百科</div>
         <h2 class="seo-main-title">PTT e-coupon 行情百科與標準商品專頁</h2>
         <p class="seo-intro">
-          <strong>TW Data Radar</strong> 專為 PTT <code>e-coupon</code> 電子票券板買家與賣家打造，每 30 分鐘自動解析「一文多賣」交易文，將全家鮮奶、7-11 咖啡、抽取式衛生紙、麥當勞即享券、星巴克飲料券、全家點數與家樂福錢包整理成可篩選的結構化庫存，並以離群過濾演算法計算近 7、14、30 天最高價、行情均價與最低價走勢。
+          <strong>TW Data Radar</strong> 整合 PTT <code>e-coupon</code> 電子票券板與全台各縣市地方板的票券轉讓貼文，每 30 分鐘自動解析全家鮮奶、7-11 咖啡、衛生紙、麥當勞即享券、星巴克飲料券、點數、餐券、百貨禮券與電影票；其中 <code>e-coupon</code> 標準商品更提供離群過濾之近 7、14、30 天最高價、行情均價與最低價走勢。
         </p>
       </div>
 
@@ -573,12 +624,12 @@ ${sidebarRowsHtml}
   const scriptsHtml = `  <script src="/ptt/ticket/app.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
-    title: "PTT e-coupon 即時庫存與價格行情｜TW Data Radar",
+    title: "PTT 票券交易與 e-coupon 行情｜TW Data Radar",
     description:
-      "即時追蹤 PTT e-coupon 電子票券交易庫存與近 7/14/30 天歷史價格曲線（最高、行情、最低價），快速搜尋全家鮮奶、7-11 咖啡、衛生紙、麥當勞、全家點數與家樂福錢包。",
+      "整合 PTT e-coupon 電子票券行情與全台地方板餐券、禮券、電影票、點數轉讓，提供近 7/14/30 天價格走勢、來源切換、地區篩選與即時搜尋。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/ticket/`,
     ogImage: `${SITE_ORIGIN}/ptt/ticket/og-cover.png`,
-    ogImageAlt: "PTT e-coupon 即時庫存與價格行情分析面板",
+    ogImageAlt: "PTT 票券交易與 e-coupon 即時庫存與價格行情分析面板",
     jsonLd,
     activeNav: "ticket",
     extraStyles: ["/ptt/ticket/styles.css"],
@@ -586,9 +637,9 @@ ${sidebarRowsHtml}
     topbarRightHtml: `<a href="#seo-guide" class="sr-topbar-link mono">算法與 FAQ ↓</a>`,
     breadcrumbs: [
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
-      { name: "電子票券交易" },
+      { name: "票券交易" },
     ],
-    h1: "PTT e-coupon 電子票券即時庫存與歷史價格行情",
+    h1: "PTT 票券交易與 e-coupon 即時行情",
     subheaderRightHtml,
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>

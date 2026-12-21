@@ -9,6 +9,7 @@ import {
   withEdgeCache,
 } from "./lib/r2";
 import { getActiveCitiesFromBoards } from "./pages/market-shared";
+import { adaptMarketTicketsPayload } from "./lib/ticket-merge";
 import { renderGiveMainPage, renderGiveSubpage } from "./pages/give";
 import { renderPttHubPage } from "./pages/hub";
 import { renderPttSitemapXml, renderTicketSitemapXml } from "./pages/sitemap";
@@ -31,6 +32,7 @@ const R2_KEYS = {
   trade: "v1/ptt/market/trade.json",
   swap: "v1/ptt/market/swap.json",
   give: "v1/ptt/market/give.json",
+  marketTickets: "v1/ptt/market/tickets.json",
   listings: "v1/ptt/ticket/listings.json",
   trends: "v1/ptt/ticket/trends.json",
   stats: "v1/ptt/meta/stats.json",
@@ -89,6 +91,19 @@ app.get("/ptt/data/give.json", (c) => serveR2JsonProxy(c, R2_KEYS.give, R2_KEYS.
 app.get("/ptt/data/market.json", (c) => serveR2JsonProxy(c, R2_KEYS.market));
 app.get("/ptt/ticket/data/listings.json", (c) => serveR2JsonProxy(c, R2_KEYS.listings));
 app.get("/ptt/ticket/data/trends.json", (c) => serveR2JsonProxy(c, R2_KEYS.trends));
+app.get("/ptt/ticket/data/market-tickets.json", (c) =>
+  withEdgeCache(c, async () => {
+    const raw = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets);
+    const adapted = adaptMarketTicketsPayload(raw);
+    return new Response(JSON.stringify(adapted), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+      },
+    });
+  })
+);
 app.get("/ptt/meta/stats.json", (c) => serveR2JsonProxy(c, R2_KEYS.stats));
 
 // Dynamic XML Sitemaps
@@ -227,14 +242,15 @@ app.get("/ptt/give/:slug/", (c) =>
 
 app.get("/ptt/ticket/", (c) =>
   withEdgeCache(c, async () => {
-    const [listings, trends] = await Promise.all([
+    const [listings, trends, marketTickets] = await Promise.all([
       readR2Json<TicketListingsPayload>(c.env.DATA_BUCKET, R2_KEYS.listings),
       readR2Json<TicketTrendsPayload>(c.env.DATA_BUCKET, R2_KEYS.trends),
+      readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets),
     ]);
     if (!listings || !trends) {
-      return renderServiceUnavailable("PTT 電子票券行情資料同步中");
+      return renderServiceUnavailable("PTT 票券交易行情資料同步中");
     }
-    return htmlResponse(renderTicketMainPage(listings, trends));
+    return htmlResponse(renderTicketMainPage(listings, trends, marketTickets));
   })
 );
 

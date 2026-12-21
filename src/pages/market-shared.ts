@@ -477,6 +477,7 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
       includeCityRules: true,
       filter: (it) =>
         it.intent === "sell" &&
+        it.category !== "票券/點數" &&
         Array.isArray(it.cities) &&
         it.cities.includes(c.city),
     })
@@ -834,14 +835,18 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
           id="shipping-filter-btn"
           class="filter-pill-btn"
           aria-pressed="false"
-        >${escapeHtml(shipLabel)}</button>
+        >${escapeHtml(shipLabel)}</button>${
+          opts.scope === "trade"
+            ? ""
+            : `
 
         <button
           type="button"
           id="online-filter-btn"
           class="filter-pill-btn"
           aria-pressed="false"
-        >${escapeHtml(onlineLabel)}</button>
+        >${escapeHtml(onlineLabel)}</button>`
+        }
 
         <span class="filter-bar-sep" aria-hidden="true"></span>
 
@@ -899,7 +904,7 @@ function renderSsrRegionRowsHtml(
       ? (it: MarketItem) => it.intent === "free"
       : scope === "swap"
       ? (it: MarketItem) => it.intent === "swap"
-      : (it: MarketItem) => it.intent === "sell";
+      : (it: MarketItem) => it.intent === "sell" && it.category !== "票券/點數";
   const activeItems = payload ? getActiveMarketItems(payload.ITEMS || [], scopePredicate) : [];
   const cityCounts: Record<string, number> = {};
   const regionCounts: Record<string, number> = {};
@@ -1010,11 +1015,15 @@ export function renderMarketFilterPanels(
         <label class="loc-foot-check">
           <input type="checkbox" id="loc-foot-shipping" />
           <span>同時顯示全台可寄送</span>
-        </label>
+        </label>${
+          isTrade
+            ? ""
+            : `
         <label class="loc-foot-check">
           <input type="checkbox" id="loc-foot-online" />
           <span>${onlineLabel}</span>
-        </label>
+        </label>`
+        }
       </div>
       <div class="loc-foot-actions">
         <button type="button" id="loc-panel-clear-btn" class="loc-clear-btn">清除</button>

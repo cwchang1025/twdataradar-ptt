@@ -3,10 +3,14 @@ import { renderPttLayout } from "../shell/layout";
 import type { MetaStats } from "../types";
 
 export function renderPttHubPage(stats: MetaStats | null): string {
-  const ticketPill =
+  const totalTicketCount =
     typeof stats?.ticketActiveCount === "number"
-      ? `e-coupon · 目前 ${stats.ticketActiveCount} 筆販售中`
-      : "e-coupon · 每 30 分同步";
+      ? stats.ticketActiveCount + (typeof stats?.marketTicketActiveCount === "number" ? stats.marketTicketActiveCount : 0)
+      : null;
+  const ticketPill =
+    totalTicketCount !== null
+      ? `e-coupon ＋ 地方板 · 目前 ${totalTicketCount} 筆販售中`
+      : "e-coupon ＋ 地方板 · 每 30 分同步";
   const givePill =
     typeof stats?.giveActiveCount === "number"
       ? `全台地方板 · ${stats.giveActiveCount} 件待贈出`
@@ -44,11 +48,11 @@ export function renderPttHubPage(stats: MetaStats | null): string {
                 <span class="sr-route-badge">/ptt/ticket/</span>
                 <span class="sr-live-pill">${ticketPill}</span>
               </div>
-              <h3>PTT 電子票券交易行情</h3>
-              <p>即時追蹤全家鮮奶、7-11 咖啡、全家 Fa 點匯率、麥當勞與星巴克等電子票券現貨，提供近 7 / 14 / 30 天最高、平均與最低價格走勢圖。</p>
+              <h3>PTT 票券交易與行情</h3>
+              <p>整合 e-coupon 電子票券行情與全台地方板餐券、禮券、電影票及點數轉讓，提供近 7 / 14 / 30 天價格走勢圖、來源切換與縣市地區快篩。</p>
             </div>
             <div class="sr-card-cta">
-              <span>進入電子票券行情</span>
+              <span>進入票券交易與行情</span>
               <span aria-hidden="true">→</span>
             </div>
           </a>
