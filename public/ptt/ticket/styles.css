@@ -3078,3 +3078,11 @@ html[data-theme="dark"] .board-status-banner {
   .listings-container .btn-ptt { min-height: 38px; padding: 8px 10px; }
   .col-actions { flex-wrap: wrap; }
 }
+
+/* Pagination (replaces load-more) */
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.page-btn { min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.page-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.page-btn:disabled { opacity: .45; cursor: default; }
+.page-ellipsis { color: var(--text-muted); padding: 0 2px; }
+.page-info { font-size: 13px; color: var(--text-muted); margin-left: 6px; }
