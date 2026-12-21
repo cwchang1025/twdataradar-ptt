@@ -14,6 +14,25 @@
   let GENERATED_AT = initialData.GENERATED_AT || null;
   let LATEST_POST_AT = initialData.LATEST_POST_AT || null;
 
+  // 已到期下架：expiryDaysLeft 是爬蟲產出當下的值，資料變舊時會失真，
+  // 改以 expiryDate 對今天（台灣日期）即時重算，並移除已到期品項。
+  function liveExpiryDaysLeft(item) {
+    const d = item && item.expiryDate;
+    if (!d || d === "無期限" || d === "未標明") return 999;
+    const m = String(d).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (!m) return 999;
+    const todayTw = new Date(Date.now() + 8 * 3600 * 1000);
+    const todayUtc = Date.UTC(todayTw.getUTCFullYear(), todayTw.getUTCMonth(), todayTw.getUTCDate());
+    const expUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Math.round((expUtc - todayUtc) / 86400000);
+  }
+  function dropExpiredListings() {
+    LISTINGS = LISTINGS
+      .map((it) => ({ ...it, expiryDaysLeft: liveExpiryDaysLeft(it) }))
+      .filter((it) => it.expiryDaysLeft >= 0);
+  }
+  dropExpiredListings();
+
   function pickDefaultHeroProductId() {
     if (STANDARD_PRODUCTS["fm-milk-936"]) return "fm-milk-936";
     const keys = Object.keys(STANDARD_PRODUCTS);
@@ -1308,6 +1327,7 @@
       if (!Array.isArray(listJson.listings) || listJson.listings.length === 0) return false;
 
       LISTINGS = listJson.listings;
+      dropExpiredListings();
       POSTS = listJson.posts || {};
       AFFILIATE_DEALS = listJson.affiliateDeals || AFFILIATE_DEALS;
       LAST_SYNC_TEXT = listJson.lastSyncText || LAST_SYNC_TEXT;
