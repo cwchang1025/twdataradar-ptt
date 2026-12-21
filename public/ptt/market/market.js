@@ -99,7 +99,7 @@
   function getKnownCities() {
     const set = new Set(Object.keys(CITY_SHORT));
     for (const b of BOARDS) {
-      if (b && b.city) set.add(b.city);
+      if (b && !b.isNationwide && b.city && b.city !== "全國") set.add(b.city);
     }
     return Array.from(set);
   }
@@ -241,11 +241,14 @@
 
   function getItemCities(item) {
     if (!item) return [];
-    if (Array.isArray(item.cities) && item.cities.length > 0) {
-      return item.cities;
+    if (Array.isArray(item.cities)) {
+      return item.cities.filter((c) => c && c !== "全國");
     }
-    const fallback = item.boards && item.boards[0] ? BOARD_BY_ID[item.boards[0]]?.city : null;
-    return fallback ? [fallback] : [];
+    const firstBoard = item.boards && item.boards[0] ? BOARD_BY_ID[item.boards[0]] : null;
+    if (firstBoard && !firstBoard.isNationwide && firstBoard.city && firstBoard.city !== "全國") {
+      return [firstBoard.city];
+    }
+    return [];
   }
 
   function formatPriceDisplay(item) {
@@ -1198,14 +1201,17 @@
       `;
     }
 
-    const formattedDistricts = (item.districts || []).map((d) => formatPlaceText(d));
+    const formattedDistricts = (item.districts || []).map((d) => formatPlaceText(d)).filter(Boolean);
+    const fallbackCityLabels = getItemCities(item).map((c) => CITY_SHORT[c] || c).filter(Boolean);
     const districtLabel =
-      formattedDistricts.length <= 2
-        ? formattedDistricts.map((d) => d.replace("區", "")).join(" · ")
-        : `${formattedDistricts
-            .slice(0, 2)
-            .map((d) => d.replace("區", ""))
-            .join(" · ")} 等 ${formattedDistricts.length} 區`;
+      formattedDistricts.length > 0
+        ? formattedDistricts.length <= 2
+          ? formattedDistricts.map((d) => d.replace("區", "")).join(" · ")
+          : `${formattedDistricts
+              .slice(0, 2)
+              .map((d) => d.replace("區", ""))
+              .join(" · ")} 等 ${formattedDistricts.length} 區`
+        : fallbackCityLabels.join(" · ");
 
     const spotsText = formatMeetupSpots(item.meetupSpots || [], " ／ ");
     const mrtHtml = (item.mrtStations || [])
@@ -1217,9 +1223,13 @@
     return `
       <div class="meetup-box">
         <div class="meetup-main-line">
-          <span class="district-chip ${formattedDistricts.length > 1 ? "multi" : ""}">${escapeHtml(
-      districtLabel
-    )}</span>
+          ${
+            districtLabel
+              ? `<span class="district-chip ${formattedDistricts.length > 1 || fallbackCityLabels.length > 1 ? "multi" : ""}">${escapeHtml(
+                  districtLabel
+                )}</span>`
+              : ""
+          }
           <span class="meetup-spots-text">${escapeHtml(spotsText)}</span>
         </div>
         ${hasMetaRow ? `<div class="meetup-meta-row">${mrtHtml}${timeHtml}${constraintHtml}</div>` : ""}
@@ -1234,7 +1244,11 @@
     const siblingCount = item.sourceType === "article" ? siblings.length - 1 : 0;
     const itemCities = getItemCities(item);
     const primaryCity = itemCities[0] || "";
-    const cityLabel = primaryCity ? CITY_SHORT[primaryCity] || primaryCity : "";
+    const cityLabel = primaryCity
+      ? CITY_SHORT[primaryCity] || primaryCity
+      : isNonMeetupItem(item) || isPhysicalShippingItem(item)
+      ? "全台"
+      : "";
     const conditionText = String(item.condition || "").trim();
     const isPinned = item.sourceType === "pinned_push";
     const firstBoard = BOARD_BY_ID[item.boards[0]];
@@ -2367,8 +2381,12 @@
           ? `（近 ${item.mrtStations.map(formatTransitLabel).join("、")}）`
           : "";
       const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
+      const modalDistricts =
+        Array.isArray(item.districts) && item.districts.length > 0
+          ? item.districts
+          : getItemCities(item).map((c) => CITY_SHORT[c] || c);
       deliveryRowLabel = "詳細面交地點與區域";
-      deliveryRowValue = `${formatDistrictAndSpots(item.districts, modalSpots, "｜")}${mrtText}`;
+      deliveryRowValue = `${formatDistrictAndSpots(modalDistricts, modalSpots, "｜")}${mrtText}`;
       timeRowLabel = "可面交時段／條件";
       timeRowValue = `${item.meetupTime || "站內信相約"}${
         item.pickupConstraints ? ` · ⚠ ${item.pickupConstraints}` : ""
@@ -2551,12 +2569,13 @@
   }
 
   function openRulesModal() {
+    const localBoards = BOARDS.filter((b) => b && !b.isNationwide && b.city !== "全國");
     modalEyebrow.textContent = "爬蟲排程與收錄口徑參考";
-    modalTitle.textContent = `各地方板交易日與清文規則總表（目前收錄 ${BOARDS.length} 板）`;
+    modalTitle.textContent = `各地方板交易日與清文規則總表（目前收錄 ${localBoards.length} 板）`;
 
     modalBody.innerHTML = `
       <p class="muted-small" style="margin:0;">
-        以下整理自實測抓取之台灣 7 縣市（台北、新北、基隆、桃園、台中、台南、高雄）地方板規則。部分看板有特定買賣日或每週例行清文機制（如內湖、松山、文山每週清文；中壢、高雄買賣集中置底；台南 3C 與票券設雙置底串），因此排程會同步解析置底集中串推文。
+        以下整理自實測抓取之台灣各縣市地方板規則。部分看板有特定買賣日或每週例行清文機制（如內湖、松山、文山每週清文；中壢、高雄買賣集中置底；台南 3C 與票券設雙置底串），因此排程會同步解析置底集中串推文。
       </p>
       <div style="overflow-x:auto;">
         <table class="rules-table">
@@ -2571,8 +2590,9 @@
             </tr>
           </thead>
           <tbody>
-            ${BOARDS.map(
-              (b) => `
+            ${localBoards
+              .map(
+                (b) => `
               <tr>
                 <td>${escapeHtml(b.city || "台北市")}</td>
                 <td><strong>${escapeHtml(b.id)}</strong></td>
@@ -2582,7 +2602,8 @@
                 <td>${b.hasPinnedThread ? "📌 已納入解析" : "—"}</td>
               </tr>
             `
-            ).join("")}
+              )
+              .join("")}
           </tbody>
         </table>
       </div>

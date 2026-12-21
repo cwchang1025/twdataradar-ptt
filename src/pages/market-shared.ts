@@ -402,10 +402,20 @@ export function buildClientRegionGroups(): ClientRegionGroup[] {
   }));
 }
 
+export function isLocalBoard(b: BoardInfo | undefined | null): boolean {
+  return Boolean(
+    b &&
+      !b.isNationwide &&
+      b.city &&
+      b.city !== "全國" &&
+      CITY_META_BY_CITY[b.city]
+  );
+}
+
 export function getActiveCitiesFromBoards(boards: BoardInfo[] | undefined | null): Set<string> {
   const set = new Set<string>();
   for (const b of boards || []) {
-    if (b && b.city) set.add(b.city);
+    if (isLocalBoard(b)) set.add(b.city);
   }
   return set;
 }
@@ -647,6 +657,9 @@ export function renderStaticItemCard(
   const pttUrl = post.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html";
   const isOnline = item.deliveryMode === "online";
   const isShippingOnly = item.deliveryMode === "shipping_only";
+  const isShipping =
+    !isOnline &&
+    (isShippingOnly || item.deliveryMode === "meetup_shipping" || Boolean(item.shipping));
   const spots = formatMeetupSpots((item.meetupSpots || []).slice(0, 2), "、");
   const mrts =
     isOnline || isShippingOnly
@@ -656,8 +669,15 @@ export function renderStaticItemCard(
           .map((m) => `🚆 ${escapeHtml(formatTransitLabel(m))}`)
           .join(" ");
   const priceText = formatPriceDisplay(item);
-  const primaryCity = Array.isArray(item.cities) && item.cities[0] ? item.cities[0] : "";
-  const cityShort = primaryCity ? CITY_SHORT[primaryCity] || primaryCity : "";
+  const validCities = Array.isArray(item.cities)
+    ? item.cities.filter((c) => c && c !== "全國")
+    : [];
+  const primaryCity = validCities[0] || "";
+  const cityShort = primaryCity
+    ? CITY_SHORT[primaryCity] || primaryCity
+    : isOnline || isShippingOnly || isShipping
+    ? "全台"
+    : "";
   const sourceBadge = cityShort
     ? `<span class="source-tag">${escapeHtml(cityShort)}</span>`
     : "";
@@ -682,7 +702,11 @@ export function renderStaticItemCard(
       `<div class="meetup-line"><strong>僅寄送／店到店（無須面交）</strong></div>` +
       `</div>`;
   } else {
-    const placeLine = formatDistrictAndSpots(item.districts || [], spots, " · ");
+    const placeDistricts =
+      Array.isArray(item.districts) && item.districts.length > 0
+        ? item.districts
+        : validCities.map((c) => CITY_SHORT[c] || c);
+    const placeLine = formatDistrictAndSpots(placeDistricts, spots, " · ");
     meetupBoxHtml =
       `<div class="meetup-box">` +
       `<div class="meetup-line"><strong>${escapeHtml(placeLine)}</strong></div>` +
@@ -722,7 +746,9 @@ export function renderBoardRulesTable(
   boards: BoardInfo[],
   cityFilter: string | null = null
 ): string {
-  const filtered = (boards || []).filter((b) => !cityFilter || b.city === cityFilter);
+  const filtered = (boards || []).filter(
+    (b) => isLocalBoard(b) && (!cityFilter || b.city === cityFilter)
+  );
   const sorted = [...filtered].sort((a, b) => {
     const ia = CITY_ORDER.indexOf(a.city);
     const ib = CITY_ORDER.indexOf(b.city);
@@ -914,7 +940,7 @@ function renderSsrRegionRowsHtml(
     const seenCities = new Set<string>();
     const seenRegions = new Set<string>();
     for (const c of itemCities) {
-      if (!c || seenCities.has(c)) continue;
+      if (!c || c === "全國" || seenCities.has(c)) continue;
       seenCities.add(c);
       cityCounts[c] = (cityCounts[c] || 0) + 1;
       const meta = CITY_META_BY_CITY[c];
@@ -1204,6 +1230,8 @@ export function renderMarketSubpage(
 ): string {
   const isTrade = cfg.scope === "trade";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
+  const localBoards = (payload.BOARDS || []).filter(isLocalBoard);
+  const hasGiveBoard = (payload.BOARDS || []).some((b) => b.id === "give");
   const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
   const isUnenabledCity = Boolean(cfg.defaultCity && !activeCities.has(cfg.defaultCity));
   const syncShort = extractMarketSyncShort(payload);
@@ -1253,7 +1281,9 @@ export function renderMarketSubpage(
           isUnenabledCity
             ? `「${escapeHtml(cfg.shortName)}」地方板即將開放收錄`
             : `目前暫無符合「${escapeHtml(cfg.shortName)}」的活躍物件`
-        }</strong><p>系統每 30 分鐘自動同步已啟用之 PTT 地方板（目前共 ${(payload.BOARDS || []).length} 板），您也可調整上方「地區」篩選或開啟「可寄送／線上」瀏覽跨縣市物件。</p></div>`;
+        }</strong><p>系統每 30 分鐘自動同步已啟用之 PTT 地方板（目前共 ${localBoards.length} 板${
+          cfg.scope === "give" && hasGiveBoard ? "及 give 贈送板" : ""
+        }），您也可調整上方「地區」篩選或開啟「可寄送／線上」瀏覽跨縣市物件。</p></div>`;
 
   const showCityRules =
     Boolean(cfg.includeCityRules && cfg.defaultCity && activeCities.has(cfg.defaultCity));
@@ -1396,7 +1426,9 @@ ${renderPaginationBarHtml()}
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
-        <span>自動彙整全台 ${(payload.BOARDS || []).length || 35} 個地方板及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
+        <span>自動彙整全台 ${localBoards.length || 35} 個地方板${
+          cfg.scope === "give" && hasGiveBoard ? "、PTT give 贈送板" : ""
+        }及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
     footerRightHtml: `        ${showCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
         <a href="/">TW Data Radar 總入口</a>
         <a href="/about/">關於本站</a>

@@ -7,6 +7,7 @@ import {
   formatMarketSyncDisplay,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
+  isLocalBoard,
   renderActiveCityLinksHtml,
   renderMarketFilterBar,
   renderMarketFilterPanels,
@@ -22,7 +23,12 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   const giveItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "free");
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
+  const localBoards = boards.filter(isLocalBoard);
+  const hasGiveBoard = boards.some((b) => b.id === "give");
   const activeCities = getActiveCitiesFromBoards(boards);
+  const sourceScopeText = hasGiveBoard
+    ? `全台 ${activeCities.size || 17} 縣市 ${localBoards.length || 45} 個地方板與 PTT give 贈送板`
+    : `全台 ${activeCities.size || 17} 縣市 ${localBoards.length || 45} 個地方板`;
 
   const cardsHtml =
     giveItems.length > 0
@@ -30,7 +36,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
           .slice(0, 24)
           .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 7} 縣市 ${boards.length || 35} 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取${sourceScopeText}。</p></div>`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -67,7 +73,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 7} 縣市共 ${boards.length || 35} 個地方板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄 ${sourceScopeText}與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${giveItems.length}</strong> 件待贈出</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -114,21 +120,21 @@ ${renderPaginationBarHtml()}
     <div class="sr-container seo-guide-section">
       <details class="seo-details">
         <summary class="seo-details-summary">
-          <h2>地方板免費贈送資訊怎麼整理？</h2>
+          <h2>免費贈送資訊怎麼整理？</h2>
           <span class="seo-details-toggle mono"><span class="label-closed">展開 ▼</span><span class="label-open">收合 ▲</span></span>
         </summary>
         <div class="seo-details-body">
           <div class="seo-editorial-cols">
             <div class="seo-editorial-col">
-              <h3>地方板贈物現況</h3>
+              <h3>跨板贈物來源</h3>
               <p>
-                PTT 地方板（涵蓋台北、新北、基隆、桃園、中壢、台中、台南與高雄等 35 個地方板）每天都有不少鄰居分享閒置家具、家電、母嬰用品或生活雜物免費自取，但也常出現同一作者跨板張貼、一篇文章內列有多件物品，或只寫在置底集中串推文的情況。
+                本站同時彙整 PTT 全台 ${localBoards.length || 45} 個地方板（含置底集中串）與全國性的 <code>give</code> 贈送板。地方板與贈送板常出現同一作者跨板張貼、一篇文章列有多件物品，或附帶賣貨便運費／包材費／自備寄編等索取條件。
               </p>
             </div>
             <div class="seo-editorial-col">
               <h3>自動整理與聯繫方式</h3>
               <p>
-                本頁面透過自動化排程抓取各地方板並解析獨立贈物文與置底推文，自動偵測標題改為「已贈出／送出」的狀態，並於匯出時移除電話與 LINE ID，協助你在同一頁面依捷運站與生活圈快速篩選，點選「原文 ↗」即可返回 PTT 站內信聯繫贈與者。
+                本頁面透過自動化排程解析獨立贈物文與置底推文，自動偵測標題改為「已贈出／送出／贈畢」或洽中的狀態；純寄送與線上轉贈物件會標示「全台」，並於匯出時移除電話與 LINE ID，點選「原文 ↗」即可返回 PTT 站內信聯繫贈與者。
               </p>
             </div>
           </div>
@@ -157,9 +163,9 @@ ${renderPaginationBarHtml()}
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
-    title: "PTT 免費贈送列表｜地方板即時贈物｜TW Data Radar",
+    title: "PTT 免費贈送列表｜give 贈送板與地方板即時贈物｜TW Data Radar",
     description:
-      "跨板彙整 PTT 各地方板的免費贈送文章與置底推文，支援行政區複選、車站搜尋、物品分類與自取條件篩選。",
+      "跨板彙整 PTT give 贈送板與全台各地方板的免費贈送文章與置底推文，支援縣市行政區複選、車站搜尋、全台可寄送與線上轉贈篩選。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/give/`,
     jsonLd,
     activeNav: "give",
@@ -172,12 +178,12 @@ ${renderPaginationBarHtml()}
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "免費贈送列表" },
     ],
-    h1: "PTT 免費贈送列表｜地方板即時贈物彙整",
+    h1: "PTT 免費贈送列表｜give 贈送板與地方板即時贈物",
     subheaderRightHtml,
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
-        <span>自動彙整各地方板及置底集中串，自動遮蔽個人電話與 LINE ID，聯絡請一律返回 PTT 站內信。</span>`,
+        <span>自動彙整各地方板、PTT give 贈送板及置底集中串，自動遮蔽個人電話與 LINE ID，聯絡請一律返回 PTT 站內信。</span>`,
     footerRightHtml: `        <a href="/ptt/trade/#board-rules">地方板規則</a>
         <a href="/">TW Data Radar 總入口</a>
         <a href="/about/">關於本站</a>

@@ -13,8 +13,8 @@ export function renderPttHubPage(stats: MetaStats | null): string {
       : "e-coupon ＋ 地方板 · 每 30 分同步";
   const givePill =
     typeof stats?.giveActiveCount === "number"
-      ? `全台地方板 · ${stats.giveActiveCount} 件待贈出`
-      : "全台地方板 · 免費贈送";
+      ? `地方板 ＋ give 贈送板 · ${stats.giveActiveCount} 件待贈出`
+      : "地方板 ＋ give 贈送板 · 免費贈送";
   const tradePill =
     typeof stats?.tradeActiveCount === "number"
       ? `全台地方板 · ${stats.tradeActiveCount} 件販售中`
@@ -64,7 +64,7 @@ export function renderPttHubPage(stats: MetaStats | null): string {
                 <span class="sr-live-pill">${givePill}</span>
               </div>
               <h3>PTT 免費贈送總整理</h3>
-              <p>跨板收錄全台各縣市地方板的免費贈物文章與置底集中串，支援依縣市、行政區、捷運站、物品分類與可寄送條件快速篩選。</p>
+              <p>跨板收錄全台各縣市地方板（含置底集中串）與 PTT give 贈送板的免費贈物文章，支援依縣市、行政區、捷運站、物品分類與全台可寄送／線上轉贈條件快速篩選。</p>
             </div>
             <div class="sr-card-cta">
               <span>查看免費贈送清單</span>

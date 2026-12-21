@@ -13,6 +13,8 @@ export interface BoardInfo {
   tradeDays: string;
   autoPurged: boolean;
   hasPinnedThread: boolean;
+  isNationwide?: boolean;
+  freeOnly?: boolean;
 }
 
 export interface MarketPost {

@@ -109,15 +109,24 @@ app.get("/ptt/meta/stats.json", (c) => serveR2JsonProxy(c, R2_KEYS.stats));
 // Dynamic XML Sitemaps
 app.get("/ptt/sitemap.xml", (c) =>
   withEdgeCache(c, async () => {
-    const [stats, market] = await Promise.all([
+    const [stats, trade, swap, give] = await Promise.all([
       readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats),
-      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.market, R2_KEYS.trade),
+      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.trade, R2_KEYS.market),
+      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.swap, R2_KEYS.market),
+      readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.give, R2_KEYS.market),
     ]);
-    const activeCities = market?.BOARDS
-      ? getActiveCitiesFromBoards(market.BOARDS)
-      : null;
+    const boardsForCities = trade?.BOARDS ?? swap?.BOARDS ?? give?.BOARDS ?? null;
+    const activeCities = boardsForCities ? getActiveCitiesFromBoards(boardsForCities) : null;
+    const combinedItems =
+      trade || swap || give
+        ? [
+            ...(trade?.ITEMS ?? []),
+            ...(swap?.ITEMS ?? []),
+            ...(give?.ITEMS ?? []),
+          ]
+        : null;
     return new Response(
-      renderPttSitemapXml(stats, activeCities, market?.ITEMS ?? null),
+      renderPttSitemapXml(stats, activeCities, combinedItems),
       {
         status: 200,
         headers: {
