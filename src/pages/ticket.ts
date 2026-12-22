@@ -646,7 +646,7 @@ ${sidebarRowsHtml}
     activeNav: "ticket",
     extraStyles: ["/ptt/ticket/styles.css"],
     topbarSearchHtml,
-    topbarRightHtml: `<a href="#seo-guide" class="sr-topbar-link mono">算法與 FAQ ↓</a>`,
+    topbarRightHtml: ``,
     breadcrumbs: [
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: "票券交易" },
