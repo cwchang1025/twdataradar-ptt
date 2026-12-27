@@ -1,6 +1,15 @@
 import { ASSET_VER, escapeHtml } from "../lib/r2";
 
 export type PttActiveNav = "hub" | "ticket" | "give" | "trade" | "swap" | "none";
+export type PttFaviconSection = "hub" | "ticket" | "give" | "trade" | "swap";
+
+const PTT_FAVICON_BY_SECTION: Record<PttFaviconSection, string> = {
+  hub: "/ptt/shared/favicon-hub.svg",
+  ticket: "/ptt/shared/favicon-ticket.svg",
+  give: "/ptt/shared/favicon-give.svg",
+  trade: "/ptt/shared/favicon-trade.svg",
+  swap: "/ptt/shared/favicon-swap.svg",
+};
 
 export interface BreadcrumbItem {
   name: string;
@@ -16,6 +25,7 @@ export interface PttLayoutOptions {
   ogImageAlt?: string;
   jsonLd: unknown;
   activeNav: PttActiveNav;
+  faviconSection?: PttFaviconSection;
   extraStyles?: string[];
   topbarSearchHtml?: string;
   topbarRightHtml?: string;
@@ -32,6 +42,10 @@ export interface PttLayoutOptions {
 }
 
 export function renderPttLayout(opts: PttLayoutOptions): string {
+  const faviconSection: PttFaviconSection =
+    opts.faviconSection ?? (opts.activeNav === "none" ? "hub" : opts.activeNav);
+  const faviconHref = `${PTT_FAVICON_BY_SECTION[faviconSection]}?v=${ASSET_VER}`;
+
   const ogImage = opts.ogImage || "https://twdataradar.com/og-cover.png";
   const extraCssLinks = (opts.extraStyles || [])
     .map((href) => `  <link rel="stylesheet" href="${escapeHtml(href)}?v=${ASSET_VER}" />`)
@@ -76,7 +90,7 @@ export function renderPttLayout(opts: PttLayoutOptions): string {
     opts.robots ? `\n  <meta name="robots" content="${escapeHtml(opts.robots)}" />` : ""
   }
   <meta name="theme-color" content="#0f766e" />
-  <link rel="icon" type="image/svg+xml" href="/ptt/ticket/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="${faviconHref}" />
   <link rel="canonical" href="${escapeHtml(opts.canonicalUrl)}" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="zh_TW" />

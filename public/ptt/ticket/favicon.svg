@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f766e" />
-      <stop offset="100%" stop-color="#14b8a6" />
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#bg)" />
-  <g fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 21a4 4 0 0 1 4-4h32a4 4 0 0 1 4 4v6.5a4.5 4.5 0 0 0 0 9V43a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4v-6.5a4.5 4.5 0 0 0 0-9V21z" />
-    <polyline points="22 36 29 29 35 34.5 43 26" />
-    <polyline points="38.5 26 43 26 43 30.5" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <path fill="#0f172a" d="M1 0h14v1h1v14h-1v1H1v-1H0V1h1z"/>
+  <path fill="#0f766e" d="M1 1h14v1H1zM1 14h14v1H1zM1 2h1v12H1zM14 2h1v12h-1z"/>
+  <rect x="3" y="3" width="2" height="10" fill="#f8fafc"/>
+  <rect x="5" y="3" width="4" height="2" fill="#f8fafc"/>
+  <rect x="9" y="4" width="2" height="4" fill="#f8fafc"/>
+  <rect x="5" y="7" width="4" height="2" fill="#f8fafc"/>
+  <rect x="9" y="11" width="4" height="2" fill="#fb923c"/>
 </svg>

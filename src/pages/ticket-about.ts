@@ -82,6 +82,7 @@ export function renderTicketAboutPage(): string {
     ogImageAlt: "PTT 票券交易行情計算說明與免責聲明",
     jsonLd,
     activeNav: "none",
+    faviconSection: "ticket",
     extraStyles: ["/ptt/ticket/styles.css"],
     topbarRightHtml: '<a class="sr-topbar-link" href="/ptt/ticket/">← 返回即時行情</a>',
     breadcrumbs: [

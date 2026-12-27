@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261227a";
+export const ASSET_VER = "20261227b";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -138,6 +138,7 @@ export function renderServiceUnavailable(title = "資料同步中，請稍候再
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex" />
   <title>${escapeHtml(title)}｜TW Data Radar</title>
+  <link rel="icon" type="image/svg+xml" href="/ptt/shared/favicon-hub.svg?v=${ASSET_VER}" />
   <link rel="stylesheet" href="/ptt/shared/swiss-radar.css?v=${ASSET_VER}" />
 </head>
 <body>
