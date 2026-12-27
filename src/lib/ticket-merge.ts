@@ -269,7 +269,7 @@ export function adaptMarketTicketsPayload(
         lastEditedAt: iso,
         postedMinutesAgo: minutesAgo,
         lastEditedMinutesAgo: minutesAgo,
-        pttUrl: rawPost?.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html",
+        pttUrl: rawPost?.pttUrl || "",
         paymentMethods: ["站內信約定"],
         deliveryMethods: [deliveryTag],
         note: rawPost?.note || specNote || "",

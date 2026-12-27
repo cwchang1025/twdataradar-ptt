@@ -34,7 +34,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
     giveItems.length > 0
       ? giveItems
           .slice(0, 24)
-          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取${sourceScopeText}。</p></div>`;
 
@@ -159,7 +159,7 @@ ${renderPaginationBarHtml()}
     dataPath: "/ptt/data/give.json",
     regionGroups: buildClientRegionGroups(),
   };
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg)};</script>
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg).replace(/<\//g, "<\\/")};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({

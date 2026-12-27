@@ -1,5 +1,5 @@
 import { PRODUCTS_BY_ID, STANDARD_PRODUCTS_CATALOG } from "../data/products";
-import { SITE_ORIGIN, escapeHtml, taiwanNowParts } from "../lib/r2";
+import { SITE_ORIGIN, escapeHtml, safeHttpUrl, taiwanNowParts } from "../lib/r2";
 import { renderPttLayout } from "../shell/layout";
 import type { TicketListingsPayload, TicketTrendsPayload } from "../types";
 import {
@@ -127,13 +127,13 @@ export function renderTicketPdpPage(
 
   const summaryTableHtml = summaryRows
     ? `<table class="pdp-table"><thead><tr><th scope="col">統計區間</th><th scope="col" class="num">最低價</th><th scope="col" class="num">行情均價</th><th scope="col" class="num">最高價</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${summaryRows}</tbody></table>`
-    : `<p class="pdp-empty-note">近 30 天尚無足夠常態報價樣本，歡迎稍後再回來查看累積行情。</p>`;
+    : `<p class="pdp-empty">近 30 天尚無足夠常態報價樣本，歡迎稍後再回來查看累積行情。</p>`;
 
   const offersRowsHtml = availableOffers
     .slice(0, 30)
     .map((o) => {
       const post = postsMap[o.postId];
-      const pttUrl = post?.pttUrl || "https://www.ptt.cc/bbs/e-coupon/index.html";
+      const pttUrl = safeHttpUrl(post?.pttUrl);
       const author = o.author || post?.author || "—";
       const boardTag =
         o.source === "local" && o.boardLabel
@@ -147,16 +147,20 @@ export function renderTicketPdpPage(
         `<td>${escapeHtml(o.quantityText || "未標明")}</td>` +
         `<td>${escapeHtml(exp)}</td>` +
         `<td>${escapeHtml(author)}</td>` +
-        `<td><a class="btn-ptt" href="${escapeHtml(
+        `<td>${
           pttUrl
-        )}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a></td></tr>`
+            ? `<a class="btn-ptt" href="${escapeHtml(
+                pttUrl
+              )}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>`
+            : `<span class="btn-ptt is-disabled">站內信查詢</span>`
+        }</td></tr>`
       );
     })
     .join("");
 
   const offersTableHtml = offersRowsHtml
     ? `<table class="pdp-table"><thead><tr><th scope="col">商品規格</th><th scope="col" class="num">報價</th><th scope="col">數量</th><th scope="col">兌換期限</th><th scope="col">賣家 ID</th><th scope="col">連結</th></tr></thead><tbody>${offersRowsHtml}</tbody></table>`
-    : `<p class="pdp-empty-note">目前架上暫無販售中現貨，您可先參考下方近期歷史價格區間，或回到總覽頁查看最新貼文。</p>`;
+    : `<p class="pdp-empty">目前架上暫無販售中現貨，您可先參考下方近期歷史價格區間，或回到總覽頁查看最新貼文。</p>`;
 
   const dailyRowsHtml = [...history]
     .slice(-14)
@@ -168,7 +172,7 @@ export function renderTicketPdpPage(
           formatStdValue(product, d.min)
         )}</td>` +
         `<td class="num" style="color:var(--avg-color);font-weight:800;">${escapeHtml(
-          formatStdValue(product, d.avg ?? d.median)
+          formatStdValue(product, d.median ?? d.avg)
         )}</td>` +
         `<td class="num" style="color:var(--max-color);font-weight:700;">${escapeHtml(
           formatStdValue(product, d.max)
@@ -179,7 +183,7 @@ export function renderTicketPdpPage(
 
   const dailyTableHtml = dailyRowsHtml
     ? `<table class="pdp-table"><thead><tr><th scope="col">日期</th><th scope="col" class="num">當日最低</th><th scope="col" class="num">行情中位數</th><th scope="col" class="num">當日最高</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${dailyRowsHtml}</tbody></table>`
-    : `<p class="pdp-empty-note">尚無每日走勢資料。</p>`;
+    : `<p class="pdp-empty">尚無每日走勢資料。</p>`;
 
   const sameBrand = STANDARD_PRODUCTS_CATALOG.filter(
     (p) => p.id !== product.id && p.brand === product.brand
@@ -243,7 +247,7 @@ export function renderTicketPdpPage(
           <div class="section-eyebrow">PTT E-COUPON PRICE TRACKER・${escapeHtml(product.brand)}</div>
           <h1 class="pdp-title">${escapeHtml(product.name)}</h1>
           <div class="pdp-meta-row">
-            <span>${escapeHtml(retailNote)}</span><span>·</span><span>常見關鍵字：${escapeHtml(
+            <span>${escapeHtml(retailNote)}</span><span class="pdp-meta-sep" aria-hidden="true">·</span><span>常見關鍵字：${escapeHtml(
     product.aliases.join("、")
   )}</span>
           </div>
@@ -320,6 +324,7 @@ export function renderTicketPdpPage(
     robots:
       availableOffers.length === 0 && !s7 ? "noindex, follow" : undefined,
     ogImage: `${SITE_ORIGIN}/ptt/ticket/og-cover.png`,
+    ogImageAlt: `${product.name} PTT 票券歷史價格行情`,
     jsonLd,
     activeNav: "ticket",
     extraStyles: ["/ptt/ticket/styles.css"],

@@ -1,4 +1,4 @@
-import { ASSET_VER, SITE_ORIGIN, escapeHtml } from "../lib/r2";
+import { ASSET_VER, SITE_ORIGIN, escapeHtml, safeHttpUrl } from "../lib/r2";
 import { renderPttLayout } from "../shell/layout";
 import type {
   BoardInfo,
@@ -537,7 +537,10 @@ export function getActiveMarketItems(
   predicate?: (it: MarketItem) => boolean
 ): MarketItem[] {
   return (items || []).filter(
-    (it) => it.status !== "closed" && !it.isReseller && (!predicate || predicate(it))
+    (it) =>
+      (it.status === "available" || it.status === "pending" || !it.status) &&
+      !it.isReseller &&
+      (!predicate || predicate(it))
   );
 }
 
@@ -650,11 +653,39 @@ export function formatDistrictAndSpots(
 
 export function renderStaticItemCard(
   item: MarketItem,
-  postsMap: Record<string, MarketPost>
+  postsMap: Record<string, MarketPost>,
+  index = 0
 ): string {
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
-  const pttUrl = post.pttUrl || "https://www.ptt.cc/bbs/Taipei/index.html";
+  const pttUrl = safeHttpUrl(post.pttUrl);
+  const validImg = Array.isArray(item.images)
+    ? item.images.map((u) => safeHttpUrl(u)).find((u): u is string => Boolean(u)) || null
+    : null;
+  const isPinned = item.sourceType === "pinned_push";
+  const placeholderInner =
+    `<span class="placeholder-emoji" aria-hidden="true">${isPinned ? "📌" : "📦"}</span>` +
+    `<span class="placeholder-label">${escapeHtml(
+      isPinned ? "置底集中串推文" : item.category || "生活雜物"
+    )}</span>` +
+    `<span class="placeholder-sub">${
+      isPinned ? "文字刊登・點此看原推文" : "暫無預覽圖・點擊看詳情"
+    }</span>`;
+  const isHighPriority = index < 3;
+  const fgLoadingAttr = isHighPriority ? `fetchpriority="high"` : `loading="lazy"`;
+  const bgLoadingAttr = isHighPriority ? "" : ` loading="lazy"`;
+  const mediaHtml = validImg
+    ? `<div class="card-media">` +
+      `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
+      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
+      `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>` +
+      `</div>`
+    : `<div class="card-media"><div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div></div>`;
+  const footerLinkHtml = pttUrl
+    ? `<a class="card-ptt-link" href="${escapeHtml(
+        pttUrl
+      )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
+    : `<span class="ptt-link is-disabled">站內信查詢</span>`;
   const isOnline = item.deliveryMode === "online";
   const isShippingOnly = item.deliveryMode === "shipping_only";
   const isShipping =
@@ -717,6 +748,7 @@ export function renderStaticItemCard(
   const priceCls = item.intent === "swap" ? " is-swap" : "";
   return (
     `<article class="item-card ssg-card">` +
+    `${mediaHtml}` +
     `<div class="card-body">` +
     `<div class="card-top-row">` +
     `${intentBadge}` +
@@ -733,9 +765,7 @@ export function renderStaticItemCard(
     `<span class="card-meta">${escapeHtml(item.author || "—")} · ${escapeHtml(
       item.postedShort || ""
     )}</span>` +
-    `<a class="card-ptt-link" href="${escapeHtml(
-      pttUrl
-    )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>` +
+    `${footerLinkHtml}` +
     `</div>` +
     `</div>` +
     `</article>`
@@ -1211,7 +1241,7 @@ export function renderMarketModalAndToast(): string {
           <span>圖片無法直接載入</span>
           <a id="lightbox-error-link" class="lightbox-error-link" href="#" target="_blank" rel="nofollow noopener noreferrer">點此開啟原圖 ↗</a>
         </div>
-        <img id="lightbox-img" class="lightbox-img" alt="" draggable="false" referrerpolicy="no-referrer" />
+        <img id="lightbox-img" class="lightbox-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" draggable="false" referrerpolicy="no-referrer" />
       </div>
     </div>
     <div class="lightbox-nav-layer">
@@ -1275,7 +1305,7 @@ export function renderMarketSubpage(
     activeItems.length > 0
       ? activeItems
           .slice(0, 24)
-          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>${
           isUnenabledCity
@@ -1385,7 +1415,7 @@ ${renderPaginationBarHtml()}
   if (cfg.defaultCity) pageCfgObj.defaultCity = cfg.defaultCity;
   if (cfg.defaultCategory) pageCfgObj.defaultCategory = cfg.defaultCategory;
 
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfgObj)};</script>
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfgObj).replace(/<\//g, "<\\/")};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   const searchPlaceholder =

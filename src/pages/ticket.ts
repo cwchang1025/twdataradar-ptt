@@ -3,6 +3,7 @@ import {
   SITE_ORIGIN,
   daysUntilExpiry,
   escapeHtml,
+  safeHttpUrl,
   taiwanNowParts,
 } from "../lib/r2";
 import { mergeTicketListings } from "../lib/ticket-merge";
@@ -59,11 +60,34 @@ export function summarizeHistoryWindow(
   decimals: number
 ): HistoryWindowSummary | null {
   if (!history || history.length === 0) return null;
-  const sliced = history.slice(-days);
+  const todayStr = taiwanNowParts().dateStr;
+  const todayMs = Date.parse(`${todayStr}T00:00:00Z`);
+  const hasFullDates = history.some(
+    (d) => typeof d.fullDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.fullDate)
+  );
+  let sliced: TrendPoint[];
+  if (hasFullDates && !Number.isNaN(todayMs)) {
+    const cutoffMs = todayMs - (Math.max(1, days) - 1) * 86400000;
+    sliced = history.filter((d) => {
+      if (typeof d.fullDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.fullDate)) {
+        return false;
+      }
+      const ptMs = Date.parse(`${d.fullDate}T00:00:00Z`);
+      return !Number.isNaN(ptMs) && ptMs >= cutoffMs && ptMs <= todayMs;
+    });
+  } else {
+    sliced = history.slice(-days);
+  }
   if (sliced.length === 0) return null;
 
-  const mins = sliced.map((d) => d.min).filter((v): v is number => v !== null && v !== undefined);
-  const maxs = sliced.map((d) => d.max).filter((v): v is number => v !== null && v !== undefined);
+  const mins = sliced
+    .map((d) => d.min)
+    .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(Number(v)))
+    .map(Number);
+  const maxs = sliced
+    .map((d) => d.max)
+    .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(Number(v)))
+    .map(Number);
   if (mins.length === 0 || maxs.length === 0) return null;
 
   const minVal = Math.min(...mins);
@@ -72,11 +96,25 @@ export function summarizeHistoryWindow(
   let weightedSum = 0;
   for (const d of sliced) {
     const cnt = Number(d.count || 0);
-    const avg = Number(d.avg ?? d.median ?? 0);
+    if (!Number.isFinite(cnt) || cnt <= 0) continue;
+    const rawAvg = d.avg ?? d.median;
+    if (rawAvg === null || rawAvg === undefined) continue;
+    const avgNum = Number(rawAvg);
+    if (!Number.isFinite(avgNum)) continue;
     totalSamples += cnt;
-    weightedSum += avg * cnt;
+    weightedSum += avgNum * cnt;
   }
-  const avgRaw = totalSamples > 0 ? weightedSum / totalSamples : 0;
+  let avgRaw: number;
+  if (totalSamples > 0) {
+    avgRaw = weightedSum / totalSamples;
+  } else {
+    const fallbackAvgs = sliced
+      .map((d) => d.avg ?? d.median)
+      .filter((v): v is number => v !== null && v !== undefined && Number.isFinite(Number(v)))
+      .map(Number);
+    if (fallbackAvgs.length === 0) return null;
+    avgRaw = fallbackAvgs.reduce((acc, v) => acc + v, 0) / fallbackAvgs.length;
+  }
   const avgVal = decimals > 0 ? Number(avgRaw.toFixed(decimals)) : Math.round(avgRaw);
 
   return {
@@ -87,6 +125,72 @@ export function summarizeHistoryWindow(
     max: maxVal,
     samples: totalSamples,
   };
+}
+
+function normalizeLegacyRateProducts(
+  products: Record<string, StandardProductTrend>
+): Record<string, StandardProductTrend> {
+  const fm = products["fm-points"];
+  if (!fm || fm.priceType !== "per1k") return products;
+  const toRate = (v: number | null | undefined): number | null => {
+    if (v === null || v === undefined) return null;
+    const num = Number(v);
+    return Number.isFinite(num) && num > 0 ? Number((1000 / num).toFixed(1)) : null;
+  };
+  const normalizedHistory: TrendPoint[] = (fm.history || [])
+    .map((d): TrendPoint | null => {
+      const rMax = toRate(d.min);
+      const rMin = toRate(d.max);
+      const rAvg = toRate(d.avg ?? d.median);
+      const rMedian = toRate(d.median ?? d.avg);
+      if (rMax === null || rMin === null || rAvg === null) return null;
+      return {
+        ...d,
+        min: rMin,
+        avg: rAvg,
+        max: rMax,
+        median: rMedian ?? rAvg,
+      };
+    })
+    .filter((d): d is TrendPoint => d !== null);
+  return {
+    ...products,
+    "fm-points": {
+      ...fm,
+      name: "全家 Fa 點（點數匯率 1:XXX，越高越划算）",
+      shortName: "全家點數（匯率）",
+      priceType: "rate",
+      higherIsBetter: true,
+      unit: "點/元",
+      pricePrefix: "1:",
+      priceSuffix: "",
+      decimals: 1,
+      dealThreshold: 2.0,
+      history: normalizedHistory,
+    },
+  };
+}
+
+function normalizeLegacyRateListing(item: TicketListing): TicketListing {
+  if (
+    item.standardProductId === "fm-points" &&
+    item.priceType === "per1k" &&
+    item.currency !== "P_COIN" &&
+    item.currency !== "OP_POINT" &&
+    item.unitPriceValue !== null &&
+    Number.isFinite(Number(item.unitPriceValue)) &&
+    Number(item.unitPriceValue) > 0
+  ) {
+    const rateVal = Number((1000 / Number(item.unitPriceValue)).toFixed(1));
+    return {
+      ...item,
+      priceType: "rate",
+      price: rateVal,
+      unitPriceValue: rateVal,
+      priceDisplay: `1:${formatRateNumber(rateVal)}`,
+    };
+  }
+  return item;
 }
 
 export function formatMinutesAgo(minutes: number | undefined): string {
@@ -140,11 +244,13 @@ export function renderTicketMainPage(
       }
     : mergeTicketListings(listingsPayload, marketTicketsPayload);
   const postsMap = merged.posts;
-  const exportedProducts = trendsPayload.standardProducts || {};
+  const exportedProducts = normalizeLegacyRateProducts(
+    trendsPayload.standardProducts || {}
+  );
 
   const available = (merged.listings || [])
     .map((it) => ({
-      ...it,
+      ...normalizeLegacyRateListing(it),
       liveExpiryDaysLeft: computeLiveExpiryDaysLeft(it, twNow.dateStr),
     }))
     .filter((it) => it.status === "available" && it.liveExpiryDaysLeft >= 0);
@@ -170,7 +276,7 @@ export function renderTicketMainPage(
           .map((item) => {
             const post = postsMap[item.postId];
             const isLocal = item.source === "local";
-            const pttUrl = post?.pttUrl || "https://www.ptt.cc/bbs/e-coupon/index.html";
+            const pttUrl = safeHttpUrl(post?.pttUrl);
             const author = item.author || post?.author || "—";
             const expRaw = String(item.expiryDate || "未標明");
             const expDays = item.liveExpiryDaysLeft;
@@ -257,9 +363,13 @@ export function renderTicketMainPage(
                 item.priceDisplay
               )}</span>${dealHtml}</div>` +
               `<div class="col-expiry">${expHtml}</div>` +
-              `<div class="col-actions"><a class="btn-ptt" href="${escapeHtml(
+              `<div class="col-actions">${
                 pttUrl
-              )}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a></div>` +
+                  ? `<a class="btn-ptt" href="${escapeHtml(
+                      pttUrl
+                    )}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>`
+                  : `<span class="btn-ptt is-disabled" aria-disabled="true">站內信查詢</span>`
+              }</div>` +
               `</article>`
             );
           })
@@ -303,10 +413,9 @@ export function renderTicketMainPage(
   const sidebarRowsHtml = featuredProds
     .slice(0, 10)
     .map(({ cnt, pid, prod, s7 }) => {
-      const isRate = Boolean(prod.higherIsBetter) || prod.priceType === "rate";
       const avgStr = formatStdValue(prod, s7.avg);
-      const bestStr = formatStdValue(prod, isRate ? s7.max : s7.min);
-      const worstStr = formatStdValue(prod, isRate ? s7.min : s7.max);
+      const minStr = formatStdValue(prod, s7.min);
+      const maxStr = formatStdValue(prod, s7.max);
       return `<a class="market-mini-item market-mini-link" href="p/${escapeHtml(
         pid
       )}.html"><div class="market-mini-top"><span class="market-mini-name">${escapeHtml(
@@ -314,8 +423,8 @@ export function renderTicketMainPage(
       )}</span><span class="market-mini-avg num">${escapeHtml(
         avgStr
       )}</span></div><div class="market-mini-sub"><span>區間 ${escapeHtml(
-        bestStr
-      )}～${escapeHtml(worstStr)}</span><span class="num">${cnt} 筆販售中</span></div></a>`;
+        minStr
+      )}～${escapeHtml(maxStr)}</span><span class="num">${cnt} 筆販售中</span></div></a>`;
     })
     .join("\n");
 

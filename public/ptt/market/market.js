@@ -6,6 +6,9 @@
   let POSTS = {};
   let ITEMS = [];
   let BOARD_BY_ID = {};
+  let hasLoadedLiveData = false;
+  const TRANSPARENT_GIF =
+    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
   function applyMarketData(data) {
     if (!data) return;
@@ -148,7 +151,15 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeHttpUrl(url) {
+    if (typeof url !== "string") return null;
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
   }
 
   function formatSyncTime(raw) {
@@ -244,7 +255,8 @@
     if (Array.isArray(item.cities)) {
       return item.cities.filter((c) => c && c !== "全國");
     }
-    const firstBoard = item.boards && item.boards[0] ? BOARD_BY_ID[item.boards[0]] : null;
+    const itemBoards = Array.isArray(item.boards) ? item.boards : [];
+    const firstBoard = itemBoards[0] ? BOARD_BY_ID[itemBoards[0]] : null;
     if (firstBoard && !firstBoard.isNationwide && firstBoard.city && firstBoard.city !== "全國") {
       return [firstBoard.city];
     }
@@ -498,7 +510,7 @@
     const incOnline = overrides.includeOnline ?? state.includeOnline;
     const ignoreLocAndDelivery = Boolean(overrides.ignoreLocationAndDelivery);
 
-    if (state.activeOnly && item.status !== "available" && item.status !== "pending") {
+    if (state.activeOnly && item.status && item.status !== "available" && item.status !== "pending") {
       return false;
     }
     if (state.hideReseller && item.isReseller) return false;
@@ -542,7 +554,7 @@
         item.pickupConstraints || "",
         item.author,
         (item.districts || []).join(" "),
-        (item.boards || []).join(" "),
+        (Array.isArray(item.boards) ? item.boards : []).join(" "),
         (item.tags || []).join(" "),
         item.pushRaw || "",
         post ? post.title : "",
@@ -1251,13 +1263,17 @@
       : "";
     const conditionText = String(item.condition || "").trim();
     const isPinned = item.sourceType === "pinned_push";
-    const firstBoard = BOARD_BY_ID[item.boards[0]];
-    const boardShort = formatPlaceText(firstBoard ? firstBoard.short : item.boards[0] || "");
+    const itemBoards = Array.isArray(item.boards) ? item.boards : [];
+    const firstBoard = itemBoards[0] ? BOARD_BY_ID[itemBoards[0]] : null;
+    const boardShort = formatPlaceText(firstBoard ? firstBoard.short : itemBoards[0] || "");
     const sourceText = isPinned ? `[置底串]` : `[${boardShort}]`;
     const priceDisplay = formatPriceDisplay(item);
     const priceClass =
       item.intent === "free" ? "is-free" : item.intent === "swap" ? "is-swap" : "";
-    const hasImg = Array.isArray(item.images) && item.images.length > 0;
+    const validImages = Array.isArray(item.images)
+      ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
+      : [];
+    const hasImg = validImages.length > 0;
     const districtAlt = isOnlineItem(item)
       ? "線上轉贈"
       : isShippingOnlyItem(item)
@@ -1273,13 +1289,16 @@
       conditionText,
       priceDisplay,
       priceClass,
+      validImages,
       hasImg,
       districtAlt,
     };
   }
 
   function buildCardMediaImagesHtml(src, alt, isHighPriority, fallbackId) {
-    const safeSrc = escapeHtml(src);
+    const validUrl = safeHttpUrl(src);
+    if (!validUrl) return "";
+    const safeSrc = escapeHtml(validUrl);
     const fgLoadingAttr = isHighPriority ? 'fetchpriority="high"' : 'loading="lazy"';
     const bgLoadingAttr = isHighPriority ? "" : 'loading="lazy"';
     return (
@@ -1296,22 +1315,29 @@
       conditionText,
       priceDisplay,
       priceClass,
+      validImages,
       hasImg,
       districtAlt,
     } = getItemRenderMeta(item);
 
     const mediaContent = hasImg
-      ? buildCardMediaImagesHtml(item.images[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
+      ? buildCardMediaImagesHtml(validImages[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
       : buildPlaceholderHtml(item);
+    const pttUrl = safeHttpUrl(post && post.pttUrl);
+    const originLinkHtml = pttUrl
+      ? `<a class="origin-text-link num" href="${escapeHtml(
+          pttUrl
+        )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
+      : `<span class="ptt-link is-disabled">站內信查詢</span>`;
 
-    const mediaHtml = `<div class="card-media" data-open-item="${item.id}">
+    const mediaHtml = `<div class="card-media" data-open-item="${escapeHtml(item.id)}">
         ${mediaContent}
         ${cityLabel ? `<span class="board-tag-overlay">${escapeHtml(cityLabel)}</span>` : ""}
         ${item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : ""}
         ${renderStatusRibbon(item.status)}
         ${
-          hasImg && item.images.length > 1
-            ? `<span class="photo-count-badge num">${item.images.length}</span>`
+          hasImg && validImages.length > 1
+            ? `<span class="photo-count-badge num">${validImages.length}</span>`
             : ""
         }
       </div>`;
@@ -1327,10 +1353,10 @@
     ).trim();
 
     return `
-      <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${item.id}">
+      <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${escapeHtml(item.id)}">
         ${mediaHtml}
         <div class="card-title card-title-heading">
-          <button type="button" class="item-title-btn" data-open-item="${item.id}">
+          <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
             ${escapeHtml(item.title)}
           </button>
         </div>
@@ -1355,7 +1381,7 @@
           }
           ${
             siblingCount > 0
-              ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+              ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(item.postId)}">同篇還有 ${siblingCount} 件 ▸</button>`
               : ""
           }
         </div>
@@ -1364,9 +1390,7 @@
             <span class="num">${escapeHtml(item.postedShort)}</span>
           </div>
           <div class="card-actions">
-            <a class="origin-text-link num" href="${escapeHtml(
-              post ? post.pttUrl : "#"
-            )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
+            ${originLinkHtml}
           </div>
         </div>
       </article>
@@ -1382,21 +1406,28 @@
       conditionText,
       priceDisplay,
       priceClass,
+      validImages,
       hasImg,
       districtAlt,
     } = getItemRenderMeta(item);
 
     const mediaContent = hasImg
-      ? buildCardMediaImagesHtml(item.images[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
+      ? buildCardMediaImagesHtml(validImages[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
       : buildPlaceholderHtml(item);
+    const pttUrl = safeHttpUrl(post && post.pttUrl);
+    const originLinkHtml = pttUrl
+      ? `<a class="origin-text-link num" href="${escapeHtml(
+          pttUrl
+        )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
+      : `<span class="ptt-link is-disabled">站內信查詢</span>`;
 
     return `
-      <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${item.id}">
-        <div class="card-media" data-open-item="${item.id}">
+      <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${escapeHtml(item.id)}">
+        <div class="card-media" data-open-item="${escapeHtml(item.id)}">
           ${mediaContent}
           ${
-            hasImg && item.images.length > 1
-              ? `<span class="photo-count-badge num">${item.images.length}</span>`
+            hasImg && validImages.length > 1
+              ? `<span class="photo-count-badge num">${validImages.length}</span>`
               : ""
           }
         </div>
@@ -1423,14 +1454,14 @@
               }
               ${
                 siblingCount > 0
-                  ? `<button type="button" class="bundle-btn" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+                  ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(item.postId)}">同篇還有 ${siblingCount} 件 ▸</button>`
                   : ""
               }
             </div>
           </div>
 
           <div class="card-title card-title-heading">
-            <button type="button" class="item-title-btn" data-open-item="${item.id}">
+            <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
               ${escapeHtml(item.title)}
             </button>
           </div>
@@ -1452,9 +1483,7 @@
               <span class="num">${escapeHtml(item.postedShort)}</span>
             </div>
             <div class="card-actions">
-              <a class="origin-text-link num" href="${escapeHtml(
-                post ? post.pttUrl : "#"
-              )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>
+              ${originLinkHtml}
             </div>
           </div>
         </div>
@@ -1599,7 +1628,7 @@
       const item = ITEMS.find((x) => x.id === img.dataset.fallbackId);
       const images =
         item && Array.isArray(item.images)
-          ? Array.from(new Set(item.images.filter(Boolean)))
+          ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
           : [];
       const mediaEl = img.parentElement;
       const bgImg = mediaEl ? mediaEl.querySelector(".card-media-bg") : null;
@@ -1850,14 +1879,30 @@
     resetZoom(false);
     resetGestureState();
 
-    const url = lb.images[clampedIndex];
+    const url = safeHttpUrl(lb.images[clampedIndex]);
     const total = lb.images.length;
     const isSingle = total <= 1;
     lightboxEl.classList.toggle("is-single", isSingle);
 
     if (lightboxCounter) lightboxCounter.textContent = `${clampedIndex + 1} / ${total}`;
-    if (lightboxOriginLink) lightboxOriginLink.href = url;
-    if (lightboxErrorLink) lightboxErrorLink.href = url;
+    if (lightboxOriginLink) {
+      if (url) {
+        lightboxOriginLink.href = url;
+        lightboxOriginLink.classList.remove("hidden");
+      } else {
+        lightboxOriginLink.removeAttribute("href");
+        lightboxOriginLink.classList.add("hidden");
+      }
+    }
+    if (lightboxErrorLink) {
+      if (url) {
+        lightboxErrorLink.href = url;
+        lightboxErrorLink.classList.remove("hidden");
+      } else {
+        lightboxErrorLink.removeAttribute("href");
+        lightboxErrorLink.classList.add("hidden");
+      }
+    }
 
     if (lightboxPrev) {
       lightboxPrev.classList.toggle("hidden", isSingle);
@@ -1911,6 +1956,10 @@
     lightboxImg.onerror = onFailed;
     lightboxImg.referrerPolicy = "no-referrer";
     lightboxImg.alt = `${lb.title || "商品"} 實拍照片（${clampedIndex + 1} / ${total}）`;
+    if (!url) {
+      onFailed();
+      return;
+    }
     lightboxImg.src = url;
 
     if (lightboxImg.complete && lightboxImg.naturalWidth > 0) {
@@ -1919,15 +1968,18 @@
   }
 
   function openLightbox(images, startIndex, title, triggerEl) {
-    if (!lightboxEl || !Array.isArray(images) || images.length === 0) return;
+    const validImages = Array.isArray(images)
+      ? Array.from(new Set(images.map(safeHttpUrl).filter(Boolean)))
+      : [];
+    if (!lightboxEl || validImages.length === 0) return;
     if (lb.closeTimer) {
       clearTimeout(lb.closeTimer);
       lb.closeTimer = null;
     }
     lb.isOpen = true;
-    lb.images = images;
+    lb.images = validImages;
     lb.title = title || "商品";
-    lb.index = Math.min(images.length - 1, Math.max(0, startIndex || 0));
+    lb.index = Math.min(validImages.length - 1, Math.max(0, startIndex || 0));
     lb.triggerEl = triggerEl || document.activeElement;
     lb.suppressBackdropClickUntil = 0;
 
@@ -1967,7 +2019,8 @@
         lightboxImg.onload = null;
         lightboxImg.onerror = null;
         lightboxImg.classList.remove("is-loading", "is-error");
-        lightboxImg.removeAttribute("src");
+        lightboxImg.src = TRANSPARENT_GIF;
+        lightboxImg.alt = "";
       }
     };
 
@@ -2257,12 +2310,16 @@
   }
 
   function renderCrossBoardLinks(post) {
-    if (!post || !post.boardUrls || post.boardUrls.length <= 1) return "";
+    if (!post || !Array.isArray(post.boardUrls) || post.boardUrls.length <= 1) return "";
+    const validLinks = post.boardUrls
+      .map((b) => ({ label: b && b.label, url: safeHttpUrl(b && b.url) }))
+      .filter((b) => b.url);
+    if (validLinks.length === 0) return "";
     return `
       <div>
         <span class="muted-small">🔗 此賣家跨多板同步刊登，已自動合併（各板原文直連）：</span>
         <div class="cross-links-row">
-          ${post.boardUrls
+          ${validLinks
             .map(
               (b) =>
                 `<a class="cross-link-pill" href="${escapeHtml(
@@ -2281,14 +2338,16 @@
     const post = POSTS[item.postId];
     const isPinned = item.sourceType === "pinned_push";
     const siblings = item.sourceType === "article" ? getPostSiblings(item.postId) : [];
+    const itemBoards = Array.isArray(item.boards) ? item.boards : [];
+    const boardSuffix = itemBoards.length > 0 ? ` · ${itemBoards.join(" / ")}板` : "";
 
     modalEyebrow.textContent = isPinned
-      ? `📌 置底集中串推文 · ${item.boards.join(" / ")}板`
-      : `${item.category} · ${item.boards.join(" / ")}板`;
+      ? `📌 置底集中串推文${boardSuffix}`
+      : `${item.category}${boardSuffix}`;
     modalTitle.textContent = item.title;
 
     const modalImages = Array.isArray(item.images)
-      ? Array.from(new Set(item.images.filter(Boolean)))
+      ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
       : [];
     const galleryHtml =
       modalImages.length > 0
@@ -2325,7 +2384,7 @@
       siblings.length > 1
         ? `
         <div>
-          <h4 style="margin:0 0 8px; font-size:14px;">同篇貼文拆解（共 ${siblings.length} 件）</h4>
+          <div class="modal-section-title">同篇貼文拆解（共 ${siblings.length} 件）</div>
           <div class="modal-siblings">
             ${siblings
               .map(
@@ -2340,7 +2399,7 @@
                   ${
                     sib.id === item.id
                       ? `<span class="mini-tag">目前檢視</span>`
-                      : `<button type="button" class="btn-detail" data-jump-item="${sib.id}">查看</button>`
+                      : `<button type="button" class="btn-detail" data-jump-item="${escapeHtml(sib.id)}">查看</button>`
                   }
                 </div>
               </div>
@@ -2354,7 +2413,7 @@
 
     const isOnline = isOnlineItem(item);
     const isShippingOnly = isShippingOnlyItem(item);
-    const boardLabel = formatBoardLabels(item.boards, post?.boardShort);
+    const boardLabel = formatBoardLabels(itemBoards, post?.boardShort);
 
     let deliveryRowLabel;
     let deliveryRowValue;
@@ -2421,7 +2480,7 @@
       </div>
 
       <div>
-        <h4 style="margin:0 0 6px; font-size:14px;">物件說明摘要</h4>
+        <div class="modal-section-title modal-section-title--tight">物件說明摘要</div>
         <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">${escapeHtml(item.summary)}</p>
         ${renderCrossBoardLinks(post)}
       </div>
@@ -2432,11 +2491,15 @@
         <button type="button" class="btn-copy" id="copy-author-btn">📋 複製賣家 ID（${escapeHtml(
           item.author
         )}）</button>
-        <a class="btn-primary-link" href="${escapeHtml(
-          post ? post.pttUrl : "#"
-        )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT ${
-      isPinned ? "置底集中串原文" : "文章本人"
-    } ↗</a>
+        ${
+          safeHttpUrl(post && post.pttUrl)
+            ? `<a class="btn-primary-link" href="${escapeHtml(
+                safeHttpUrl(post && post.pttUrl)
+              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT ${
+                isPinned ? "置底集中串原文" : "文章本人"
+              } ↗</a>`
+            : `<span class="ptt-link is-disabled">站內信查詢</span>`
+        }
       </div>
     `;
 
@@ -2489,16 +2552,18 @@
     if (!post) return;
     const siblings = getPostSiblings(postId);
 
-    modalEyebrow.textContent = `一文多賣拆解 · ${post.boards.join(" / ")}板`;
+    const postBoards = Array.isArray(post.boards)
+      ? post.boards
+      : post.board
+      ? [post.board]
+      : [];
+    modalEyebrow.textContent = `一文多賣拆解${postBoards.length > 0 ? ` · ${postBoards.join(" / ")}板` : ""}`;
     modalTitle.textContent = post.title;
 
     const allNonMeetup = siblings.length > 0 && siblings.every((it) => isNonMeetupItem(it));
     const allOnline = allNonMeetup && siblings.every((it) => isOnlineItem(it));
     const allShippingOnly = allNonMeetup && siblings.every((it) => isShippingOnlyItem(it));
-    const postBoardLabel = formatBoardLabels(
-      post.boards && post.boards.length ? post.boards : [post.board],
-      post.boardShort
-    );
+    const postBoardLabel = formatBoardLabels(postBoards, post.boardShort);
     const postDeliveryLabel = allNonMeetup ? "交易方式與備註" : "詳細面交地點與備註";
     const postDeliverySummary = allNonMeetup
       ? `${
@@ -2539,7 +2604,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
               <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
-              <button type="button" class="btn-detail" data-jump-item="${it.id}">看詳情</button>
+              <button type="button" class="btn-detail" data-jump-item="${escapeHtml(it.id)}">看詳情</button>
             </div>
           </div>
         `
@@ -2551,9 +2616,13 @@
         <button type="button" class="btn-copy" id="copy-post-author">📋 複製賣家 ID（${escapeHtml(
           post.author
         )}）</button>
-        <a class="btn-primary-link" href="${escapeHtml(
-          post.pttUrl
-        )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 文章本人 ↗</a>
+        ${
+          safeHttpUrl(post.pttUrl)
+            ? `<a class="btn-primary-link" href="${escapeHtml(
+                safeHttpUrl(post.pttUrl)
+              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 文章本人 ↗</a>`
+            : `<span class="ptt-link is-disabled">站內信查詢</span>`
+        }
       </div>
     `;
 
@@ -2823,9 +2892,17 @@
   }
 
   function updateHeaderStats() {
-    const activeTotal = ITEMS.filter(
-      (x) => (x.status === "available" || x.status === "pending") && !x.isReseller
-    ).length;
+    const activeTotal = ITEMS.filter((x) => {
+      const statusOk = x.status === "available" || x.status === "pending" || !x.status;
+      if (!statusOk || x.isReseller) return false;
+      if (PAGE_CFG.defaultCity && !getItemCities(x).includes(PAGE_CFG.defaultCity)) {
+        return false;
+      }
+      if (PAGE_CFG.defaultCategory && x.category !== PAGE_CFG.defaultCategory) {
+        return false;
+      }
+      return true;
+    }).length;
     const headerActiveEl = document.getElementById("header-active-count");
     if (headerActiveEl) headerActiveEl.textContent = activeTotal;
     const headerSyncEl = document.getElementById("header-sync-time");
@@ -2884,15 +2961,17 @@
   async function refreshLiveData() {
     if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return false;
     const primaryUrl = PAGE_CFG.dataPath || "/ptt/data/market.json";
-    const candidates = primaryUrl === "/ptt/data/market.json"
-      ? [primaryUrl]
-      : [primaryUrl, "/ptt/data/market.json"];
+    const candidates =
+      primaryUrl === "/ptt/data/market.json"
+        ? [primaryUrl]
+        : [primaryUrl, "/ptt/data/market.json"];
     for (const dataUrl of candidates) {
       try {
         const res = await fetch(dataUrl, { cache: "no-cache" });
         if (!res.ok) continue;
         const fresh = await res.json();
-        if (fresh && Array.isArray(fresh.ITEMS) && fresh.ITEMS.length > 0) {
+        if (fresh && Array.isArray(fresh.ITEMS)) {
+          hasLoadedLiveData = true;
           applyMarketData(fresh);
           updateHeaderStats();
           return true;
@@ -3259,15 +3338,6 @@
   async function init() {
     syncThemeIcons();
     syncTopbarOffsetVar();
-    updateHeaderStats();
-
-    const brandTopLink = document.getElementById("brand-top-link");
-    if (brandTopLink) {
-      brandTopLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
-    }
 
     const themeToggleBtn = document.getElementById("theme-toggle");
     if (themeToggleBtn) {
@@ -3547,22 +3617,6 @@
       openBoardRulesIfNeeded(true);
     }
 
-    const openRulesBtn = document.getElementById("open-rules-btn");
-    if (openRulesBtn) {
-      openRulesBtn.addEventListener("click", (e) => {
-        lastTriggerEl = e.currentTarget;
-        openRulesModal();
-      });
-    }
-
-    const openAlertBtn = document.getElementById("open-alert-btn");
-    if (openAlertBtn) {
-      openAlertBtn.addEventListener("click", (e) => {
-        lastTriggerEl = e.currentTarget;
-        openSubscribeModal();
-      });
-    }
-
     document.getElementById("filter-bar-scroll")?.addEventListener(
       "scroll",
       syncFilterBarScrollFade,
@@ -3628,17 +3682,20 @@
     syncFilterPanelsMount();
 
     if (ITEMS.length > 0) {
+      hasLoadedLiveData = true;
+      updateHeaderStats();
       applySavedLocationPreferenceIfEligible();
       renderAll();
     } else {
       const loaded = await refreshLiveData();
-      if (loaded || ITEMS.length > 0) {
+      if (loaded || hasLoadedLiveData) {
+        if (PAGE_CFG.defaultCity && !hasUrlLocationParam && getKnownCities().includes(PAGE_CFG.defaultCity)) {
+          state.selectedCities.add(PAGE_CFG.defaultCity);
+        }
+        // Re-apply URL city validation now that BOARDS has loaded
+        parseInitialUrlParams(searchInput);
         applySavedLocationPreferenceIfEligible();
         renderAll();
-      } else {
-        renderFilterBarUI();
-        renderLocationPanel();
-        renderCategoryPills();
       }
     }
   }

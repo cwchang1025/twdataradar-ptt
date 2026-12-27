@@ -78,11 +78,32 @@
   // ---------- 格式化與統計工具 ----------
 
   function escapeHtml(str) {
-    return String(str)
+    return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeHttpUrl(url) {
+    if (typeof url !== "string") return null;
+    const trimmed = url.trim();
+    return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  }
+
+  function toFiniteNumber(val) {
+    if (val === null || val === undefined || val === "") return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  function getTaiwanTodayDateStr() {
+    const tw = new Date(Date.now() + 8 * 3600 * 1000);
+    const y = tw.getUTCFullYear();
+    const m = String(tw.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(tw.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
   function isRateProduct(product) {
@@ -112,9 +133,10 @@
         .map((d) => {
           const rMax = toRate(d.min);
           const rMin = toRate(d.max);
-          const rAvg = toRate(d.avg);
+          const rAvg = toRate(d.avg ?? d.median);
+          const rMedian = toRate(d.median ?? d.avg);
           if (rMax == null || rMin == null || rAvg == null) return null;
-          return { ...d, min: rMin, avg: rAvg, max: rMax, median: rAvg };
+          return { ...d, min: rMin, avg: rAvg, max: rMax, median: rMedian ?? rAvg };
         })
         .filter(Boolean);
     }
@@ -202,7 +224,9 @@
   function renderBoardStatusBanner() {
     const banner = document.getElementById("board-status-banner");
     const textEl = document.getElementById("board-status-text");
-    const liveDot = document.querySelector(".status-pill .live-dot");
+    const liveDot =
+      document.querySelector(".sr-live-meta .sr-live-dot") ||
+      document.querySelector(".status-pill .live-dot");
     if (!banner || !textEl) return;
 
     let newestAgeMins = null;
@@ -238,7 +262,35 @@
   }
 
   function getHistorySlice(product, days) {
-    return product.history.slice(-days);
+    const history = Array.isArray(product && product.history) ? product.history : [];
+    if (history.length === 0) return [];
+    const todayMs = Date.parse(`${getTaiwanTodayDateStr()}T00:00:00Z`);
+    const hasFullDates = history.some(
+      (d) => d && typeof d.fullDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.fullDate)
+    );
+    if (hasFullDates && !Number.isNaN(todayMs)) {
+      const cutoffMs = todayMs - (Math.max(1, days) - 1) * 86400000;
+      return history.filter((d) => {
+        if (!d || typeof d.fullDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.fullDate)) {
+          return false;
+        }
+        const ptMs = Date.parse(`${d.fullDate}T00:00:00Z`);
+        return !Number.isNaN(ptMs) && ptMs >= cutoffMs && ptMs <= todayMs;
+      });
+    }
+    return history.slice(-days);
+  }
+
+  function getLiveOffersForProduct(productId) {
+    return LISTINGS.filter(
+      (item) =>
+        (item.source !== "local" || item.deliveryMode === "online") &&
+        item.standardProductId === productId &&
+        item.status === "available" &&
+        item.unitPriceValue != null &&
+        Number.isFinite(Number(item.unitPriceValue)) &&
+        Number(item.unitPriceValue) > 0
+    );
   }
 
   function computeProductStats(productId, days) {
@@ -246,9 +298,34 @@
     if (statsCache.has(cacheKey)) return statsCache.get(cacheKey);
 
     const product = STANDARD_PRODUCTS[productId];
-    if (!product) return null;
+    if (!product) {
+      statsCache.set(cacheKey, null);
+      return null;
+    }
 
-    const slice = getHistorySlice(product, days);
+    const slice = getHistorySlice(product, days)
+      .map((d) => {
+        const min = toFiniteNumber(d.min);
+        const max = toFiniteNumber(d.max);
+        const avg = toFiniteNumber(d.avg ?? d.median);
+        const median = toFiniteNumber(d.median ?? d.avg);
+        if (min === null || max === null || (avg === null && median === null)) return null;
+        return {
+          ...d,
+          min,
+          max,
+          avg: avg !== null ? avg : median,
+          median: median !== null ? median : avg,
+          count: Math.max(0, Number(d.count) || 0),
+        };
+      })
+      .filter(Boolean);
+
+    if (slice.length === 0) {
+      statsCache.set(cacheKey, null);
+      return null;
+    }
+
     let minVal = Infinity;
     let maxVal = -Infinity;
     let weightedAvgSum = 0;
@@ -257,21 +334,24 @@
     slice.forEach((d) => {
       if (d.min < minVal) minVal = d.min;
       if (d.max > maxVal) maxVal = d.max;
-      weightedAvgSum += d.avg * d.count;
-      totalSamples += d.count;
+      if (d.count > 0) {
+        weightedAvgSum += d.avg * d.count;
+        totalSamples += d.count;
+      }
     });
 
-    const avgRaw = totalSamples > 0 ? weightedAvgSum / totalSamples : 0;
+    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+      statsCache.set(cacheKey, null);
+      return null;
+    }
+
+    const avgRaw =
+      totalSamples > 0
+        ? weightedAvgSum / totalSamples
+        : slice.reduce((acc, d) => acc + d.avg, 0) / slice.length;
     const avgVal = roundByDecimals(avgRaw, product.decimals);
 
-    const liveOffers = LISTINGS.filter(
-      (item) =>
-        (item.source !== "local" || item.deliveryMode === "online") &&
-        item.standardProductId === productId &&
-        item.status === "available" &&
-        item.unitPriceValue != null &&
-        Number(item.unitPriceValue) > 0
-    );
+    const liveOffers = getLiveOffersForProduct(productId);
 
     const higherBetter = isRateProduct(product);
     let bestOffer = null;
@@ -459,7 +539,7 @@
       if (idx === 0 || isLast || (!isNearLast && idx % tickInterval === 0)) {
         const x = xAt(idx);
         const anchor = idx === 0 ? "start" : isLast ? "end" : "middle";
-        xAxisSvg += `<text class="chart-axis-text" x="${x.toFixed(1)}" y="${height - 6}" text-anchor="${anchor}">${d.date}</text>`;
+        xAxisSvg += `<text class="chart-axis-text" x="${x.toFixed(1)}" y="${height - 6}" text-anchor="${anchor}">${escapeHtml(d.date)}</text>`;
       }
     });
 
@@ -532,7 +612,7 @@
 
       tooltip.innerHTML = `
         <div class="tooltip-date">
-          <span>${d.fullDate}</span>
+          <span>${escapeHtml(d.fullDate)}</span>
           <span class="muted-small">${d.count} 筆樣本</span>
         </div>
         <div class="tooltip-row">
@@ -714,7 +794,7 @@
     pillsEl.innerHTML = products
       .map(
         (p) => `
-        <button type="button" class="pill-btn ${p.id === state.heroProductId ? "active" : ""}" data-product-id="${p.id}">
+        <button type="button" class="pill-btn ${p.id === state.heroProductId ? "active" : ""}" data-product-id="${escapeHtml(p.id)}">
           ${escapeHtml(p.shortName)}
         </button>
       `
@@ -732,7 +812,7 @@
       selectEl.innerHTML = products
         .map(
           (p) =>
-            `<option value="${p.id}" ${p.id === state.heroProductId ? "selected" : ""}>[${escapeHtml(
+            `<option value="${escapeHtml(p.id)}" ${p.id === state.heroProductId ? "selected" : ""}>[${escapeHtml(
               p.brand
             )}] ${escapeHtml(p.shortName)}</option>`
         )
@@ -740,8 +820,22 @@
       selectEl.value = state.heroProductId;
     }
 
-    const stats = computeProductStats(state.heroProductId, state.heroDays);
-    if (!stats) return;
+    const activeProduct = state.heroProductId ? STANDARD_PRODUCTS[state.heroProductId] : null;
+    const stats = state.heroProductId ? computeProductStats(state.heroProductId, state.heroDays) : null;
+    if (!stats) {
+      if (activeProduct) {
+        titleEl.textContent = activeProduct.name;
+        updateChartLegend(document.querySelector(".trend-hero .chart-legend"), isRateProduct(activeProduct));
+      }
+      if (kpiEl) {
+        const liveCount = activeProduct ? getLiveOffersForProduct(activeProduct.id).length : 0;
+        kpiEl.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;"><div class="kpi-label">近 ${state.heroDays} 天統計</div><div class="kpi-value num">—</div><div class="kpi-sub">此區間暫無有效報價（架上 ${liveCount} 筆販售中）</div></div>`;
+      }
+      if (chartEl) {
+        chartEl.innerHTML = `<div class="empty-state">尚無歷史行情資料</div>`;
+      }
+      return;
+    }
     titleEl.textContent = stats.product.name;
     updateChartLegend(document.querySelector(".trend-hero .chart-legend"), isRateProduct(stats.product));
     renderKpiCards(kpiEl, stats, state.heroDays);
@@ -918,7 +1012,6 @@
 
     const items = getFilteredListings();
     const loadMoreWrap = document.getElementById("ticket-load-more-wrap");
-    const loadMoreBtn = document.getElementById("ticket-load-more-btn");
     resultCount.textContent = `顯示 ${items.length} 筆商品`;
 
     if (items.length === 0) {
@@ -933,6 +1026,7 @@
     }
 
     const totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
+    if (state.page < 1) state.page = 1;
     if (state.page > totalPages) state.page = totalPages;
     const visibleItems = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
     if (loadMoreWrap) {
@@ -989,9 +1083,10 @@
       }
 
       const expiryDateText =
-        item.expiryDate === "無期限" || item.expiryDate === "未標明"
-          ? item.expiryDate
-          : item.expiryDate.replace(/-/g, "/");
+        item.expiryDate === "無期限" || item.expiryDate === "未標明" || !item.expiryDate
+          ? item.expiryDate || "未標明"
+          : String(item.expiryDate).replace(/-/g, "/");
+      const expiryDateEsc = escapeHtml(expiryDateText);
 
       let expiryHtml;
       if (isLocal) {
@@ -1004,11 +1099,11 @@
         const locLine = `<div class="ticket-loc-line">${locPrefix}${escapeHtml(
           item.locationLabel || "站內信約"
         )}</div>`;
-        if (item.expiryDate !== "未標明" && item.expiryDate !== "無期限") {
+        if (item.expiryDate && item.expiryDate !== "未標明" && item.expiryDate !== "無期限") {
           expiryHtml = `${locLine}<span class="expiry-sub">${
             isUrgentExpiry
-              ? `<span class="expiry-urgent">⚠ ${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
-              : `${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）`
+              ? `<span class="expiry-urgent">⚠ ${expiryDateEsc} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
+              : `${expiryDateEsc} 到期（剩 ${item.expiryDaysLeft} 天）`
           }</span>`;
         } else {
           expiryHtml = locLine;
@@ -1017,12 +1112,14 @@
         expiryHtml =
           item.expiryDate === "無期限"
             ? `<span class="expiry-label">兌換期限：</span><strong class="num">無期限</strong><span class="expiry-sub">（長期可用）</span>`
-            : item.expiryDate === "未標明"
+            : item.expiryDate === "未標明" || !item.expiryDate
             ? `<span class="expiry-label">兌換期限：</span><span class="expiry-sub">未標明</span>`
             : isUrgentExpiry
-            ? `<span class="expiry-label">兌換期限：</span><span class="expiry-urgent">⚠ ${expiryDateText} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
-            : `<span class="expiry-label">兌換期限：</span><strong class="num">${expiryDateText} 到期</strong><span class="expiry-sub">（剩 ${item.expiryDaysLeft} 天）</span>`;
+            ? `<span class="expiry-label">兌換期限：</span><span class="expiry-urgent">⚠ ${expiryDateEsc} 到期（剩 ${item.expiryDaysLeft} 天）</span>`
+            : `<span class="expiry-label">兌換期限：</span><strong class="num">${expiryDateEsc} 到期</strong><span class="expiry-sub">（剩 ${item.expiryDaysLeft} 天）</span>`;
       }
+
+      const rowPttUrl = safeHttpUrl(post && post.pttUrl);
 
       htmlParts.push(`
         <article class="item-row ${item.status === "sold" ? "is-sold" : ""}">
@@ -1042,18 +1139,18 @@
               ${item.bulkOnly ? `<span class="bulk-tag">限全收</span>` : ""}
               ${
                 siblingCount > 0
-                  ? `<button type="button" class="bundle-link" data-open-post="${item.postId}">同篇還有 ${siblingCount} 件 ▸</button>`
+                  ? `<button type="button" class="bundle-link" data-open-post="${escapeHtml(item.postId)}">同篇還有 ${siblingCount} 件 ▸</button>`
                   : ""
               }
             </div>
-            <button type="button" class="item-title-btn" data-open-item="${item.id}">
+            <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
               ${escapeHtml(item.title)}
             </button>
             <div class="item-spec">${escapeHtml(item.specNote)}</div>
             <div class="item-sub-meta">
               <span>賣家 <strong>${escapeHtml(item.author || (post ? post.author : "—"))}</strong></span>
               <span>· ${formatMinutesAgo(item.postedMinutesAgo)}</span>
-              ${item.tags.map((t) => `<span class="meta-chip">${escapeHtml(t)}</span>`).join("")}
+              ${(item.tags || []).map((t) => `<span class="meta-chip">${escapeHtml(t)}</span>`).join("")}
             </div>
           </div>
 
@@ -1067,14 +1164,16 @@
           </div>
 
           <div class="col-actions">
-            <button type="button" class="btn-chart" data-open-item="${item.id}" title="${
+            <button type="button" class="btn-chart" data-open-item="${escapeHtml(item.id)}" title="${
         item.standardProductId ? "查看最高/平均/最低價格曲線與比價" : "查看貼文詳情"
       }">
               ${item.standardProductId ? "📈 行情" : "📄 詳情"}
             </button>
-            <a class="btn-ptt" href="${escapeHtml(post ? post.pttUrl : "#")}" target="_blank" rel="nofollow noopener noreferrer">
-              PTT 原文 ↗
-            </a>
+            ${
+              rowPttUrl
+                ? `<a class="btn-ptt" href="${escapeHtml(rowPttUrl)}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>`
+                : `<span class="btn-ptt is-disabled" aria-disabled="true">站內信查詢</span>`
+            }
           </div>
         </article>
       `);
@@ -1106,21 +1205,19 @@
   function renderSidebar() {
     const marketEl = document.getElementById("sidebar-market-list");
     const allStdIds = Object.keys(STANDARD_PRODUCTS);
-    const featuredIds = allStdIds
+    const featuredItems = allStdIds
       .map((id) => ({ id, stats: computeProductStats(id, 7) }))
       .filter((x) => x.stats)
       .sort((a, b) => b.stats.liveOffers.length - a.stats.liveOffers.length || b.stats.totalSamples - a.stats.totalSamples)
-      .slice(0, 6)
-      .map((x) => x.id);
+      .slice(0, 6);
 
     marketEl.innerHTML =
-      featuredIds.length > 0
-        ? featuredIds
-            .map((id) => {
-              const stats = computeProductStats(id, 7);
+      featuredItems.length > 0
+        ? featuredItems
+            .map(({ stats }) => {
               const p = stats.product;
               return `
-                <button type="button" class="market-mini-item" data-modal-product="${p.id}">
+                <button type="button" class="market-mini-item" data-modal-product="${escapeHtml(p.id)}">
                   <div>
                     <span class="market-mini-name">${escapeHtml(p.shortName)}</span>
                     <span class="market-mini-sub">架上 ${stats.liveOffers.length} 筆販售中</span>
@@ -1145,16 +1242,16 @@
 
     const affCard = document.getElementById("sidebar-affiliate-card");
     const affEl = document.getElementById("sidebar-affiliate-list");
-    const liveAffiliates = (AFFILIATE_DEALS || []).filter(
-      (deal) => deal && typeof deal.url === "string" && /^https?:\/\//i.test(deal.url)
-    );
+    const liveAffiliates = (AFFILIATE_DEALS || [])
+      .map((deal) => (deal ? { deal, url: safeHttpUrl(deal.url) } : null))
+      .filter((entry) => entry && entry.url);
     if (affCard && affEl) {
       if (liveAffiliates.length > 0) {
         affCard.classList.remove("hidden");
         affEl.innerHTML = liveAffiliates
           .map(
-            (deal) => `
-          <a class="affiliate-item" href="${escapeHtml(deal.url)}" target="_blank" rel="noopener noreferrer sponsored">
+            ({ deal, url }) => `
+          <a class="affiliate-item" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer sponsored">
             <div class="affiliate-item-top">
               <span class="affiliate-partner">${escapeHtml(deal.partner)}</span>
               <span class="brand-tag">${escapeHtml(deal.badge)}</span>
@@ -1205,7 +1302,6 @@
   function updateModalChartRange(productId, days) {
     state.modalDays = days;
     const stats = computeProductStats(productId, days);
-    if (!stats) return;
 
     modalBody.querySelectorAll("#modal-range-selector .seg-btn").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.days) === days);
@@ -1213,6 +1309,15 @@
 
     const kpiEl = document.getElementById("modal-kpi-grid");
     const chartEl = document.getElementById("modal-chart-container");
+    if (!stats) {
+      if (kpiEl) {
+        const liveCount = getLiveOffersForProduct(productId).length;
+        kpiEl.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;"><div class="kpi-label">近 ${days} 天統計</div><div class="kpi-value num">—</div><div class="kpi-sub">此區間暫無有效報價（架上 ${liveCount} 筆販售中）</div></div>`;
+      }
+      if (chartEl) chartEl.innerHTML = `<div class="empty-state">尚無歷史行情資料</div>`;
+      return;
+    }
+
     if (kpiEl) renderKpiCards(kpiEl, stats, days);
     if (chartEl) renderPriceChart(chartEl, productId, days);
   }
@@ -1221,9 +1326,10 @@
     state.modalProductId = productId;
     state.modalDays = days;
 
+    const product = STANDARD_PRODUCTS[productId];
+    if (!product) return;
     const stats = computeProductStats(productId, days);
-    if (!stats) return;
-    const { product, liveOffers } = stats;
+    const liveOffers = stats ? stats.liveOffers : getLiveOffersForProduct(productId);
 
     modalEyebrow.textContent = `${product.brand}・歷史價格曲線與同款比價`;
     modalTitle.textContent = product.name;
@@ -1238,8 +1344,13 @@
         ? sortedOffers
             .map((item) => {
               const post = POSTS[item.postId];
+              const pttUrl = safeHttpUrl(post && post.pttUrl);
               const expText =
-                item.expiryDate === "無期限" ? "無期限" : item.expiryDate.replace(/-/g, "/");
+                item.expiryDate === "無期限"
+                  ? "無期限"
+                  : item.expiryDate
+                  ? String(item.expiryDate).replace(/-/g, "/")
+                  : "未標明";
               return `
                 <div class="modal-offer-row">
                   <div>
@@ -1261,8 +1372,12 @@
                     </div>
                   </div>
                   <div style="display:flex; gap:6px; align-items:center;">
-                    <button type="button" class="btn-chart" data-switch-post="${item.postId}">同篇商品</button>
-                    <a class="btn-ptt" href="${escapeHtml(post.pttUrl)}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>
+                    <button type="button" class="btn-chart" data-switch-post="${escapeHtml(item.postId)}">同篇商品</button>
+                    ${
+                      pttUrl
+                        ? `<a class="btn-ptt" href="${escapeHtml(pttUrl)}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>`
+                        : `<span class="btn-ptt is-disabled" aria-disabled="true">站內信查詢</span>`
+                    }
                   </div>
                 </div>
               `;
@@ -1271,18 +1386,18 @@
         : `<div class="empty-state" style="padding:18px;">目前 PTT 架上暫無販售中的同款商品，系統每 30 分鐘持續追蹤更新。</div>`;
 
     const aff = product.affiliateFallback;
-    const hasLiveAff = aff && typeof aff.url === "string" && /^https?:\/\//i.test(aff.url);
-    const affiliateHtml = hasLiveAff
+    const safeAffUrl = safeHttpUrl(aff && aff.url);
+    const affiliateHtml = safeAffUrl
       ? `
       <div class="modal-affiliate-box">
         <div>
           <span class="affiliate-disclosure">合作推薦・${escapeHtml(aff.platform)}</span>
           <div style="font-weight:800; margin-top:4px;">${escapeHtml(aff.title)} ${
-          aff.price ? `<span class="num" style="color:var(--accent);">$${aff.price}</span>` : ""
+          aff.price ? `<span class="num" style="color:var(--accent);">$${escapeHtml(aff.price)}</span>` : ""
         }</div>
           <div class="muted-small">${escapeHtml(aff.badge)}</div>
         </div>
-        <a class="btn-ptt" href="${escapeHtml(aff.url)}" target="_blank" rel="noopener noreferrer sponsored">前往查看 ↗</a>
+        <a class="btn-ptt" href="${escapeHtml(safeAffUrl)}" target="_blank" rel="noopener noreferrer sponsored">前往查看 ↗</a>
       </div>
     `
       : "";
@@ -1291,7 +1406,7 @@
       <div class="modal-sub-header">
         <span class="muted-small">檢視時間範圍（最高 / 加權平均 / 最低價曲線）</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <a class="btn-chart" href="p/${encodeURIComponent(product.id)}.html">獨立行情頁 ↗</a>
+          <a class="btn-chart" href="p/${escapeHtml(encodeURIComponent(product.id))}.html">獨立行情頁 ↗</a>
           <div class="segmented-control" id="modal-range-selector">
             <button type="button" class="seg-btn ${days === 7 ? "active" : ""}" data-days="7">近 7 天</button>
             <button type="button" class="seg-btn ${days === 14 ? "active" : ""}" data-days="14">近 14 天</button>
@@ -1322,7 +1437,7 @@
       </div>
 
       <div>
-        <h4 style="margin:0 0 8px; font-size:15px;">目前架上同款賣家報價（${sortedOffers.length} 筆販售中）</h4>
+        <div class="modal-section-title">目前架上同款賣家報價（${sortedOffers.length} 筆販售中）</div>
         <div class="modal-offers-list">${offersHtml}</div>
       </div>
 
@@ -1359,7 +1474,11 @@
       .map((item) => {
         const isHighlighted = item.id === highlightItemId;
         const expText =
-          item.expiryDate === "無期限" ? "無期限" : item.expiryDate.replace(/-/g, "/");
+          item.expiryDate === "無期限"
+            ? "無期限"
+            : item.expiryDate
+            ? String(item.expiryDate).replace(/-/g, "/")
+            : "未標明";
         return `
           <div class="modal-offer-row" style="${
             isHighlighted ? "border-color: var(--accent); background: var(--accent-soft);" : ""
@@ -1380,7 +1499,7 @@
               <strong class="num" style="font-size:16px;">${escapeHtml(item.priceDisplay)}</strong>
               ${
                 item.standardProductId
-                  ? `<button type="button" class="btn-chart" data-switch-product="${item.standardProductId}">📈 看行情</button>`
+                  ? `<button type="button" class="btn-chart" data-switch-product="${escapeHtml(item.standardProductId)}">📈 看行情</button>`
                   : `<span class="muted-small">無歷史曲線</span>`
               }
             </div>
@@ -1388,6 +1507,8 @@
         `;
       })
       .join("");
+
+    const postPttUrl = safeHttpUrl(post.pttUrl);
 
     modalBody.innerHTML = `
       <div class="post-meta-box">
@@ -1407,13 +1528,17 @@
       </div>
 
       <div>
-        <h4 style="margin:0 0 8px; font-size:15px;">本篇交易文上架商品庫存</h4>
+        <div class="modal-section-title">本篇交易文上架商品庫存</div>
         <div class="modal-offers-list">${itemsHtml}</div>
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <span class="muted-small">為保護個資與遵守版權，聯絡與匯款請回 PTT 站內信進行。</span>
-        <a class="btn-ptt" href="${escapeHtml(post.pttUrl)}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 原文站內信 ↗</a>
+        ${
+          postPttUrl
+            ? `<a class="btn-ptt" href="${escapeHtml(postPttUrl)}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 原文站內信 ↗</a>`
+            : `<span class="btn-ptt is-disabled" aria-disabled="true">站內信查詢</span>`
+        }
       </div>
     `;
 
@@ -1456,7 +1581,7 @@
       if (!listRes.ok || !trendRes.ok) return false;
       const listJson = await listRes.json();
       const trendJson = await trendRes.json();
-      if (!Array.isArray(listJson.listings) || listJson.listings.length === 0) return false;
+      if (!Array.isArray(listJson.listings)) return false;
 
       const isUnified =
         Boolean(listJson.includesLocalMarket) ||
@@ -1508,15 +1633,17 @@
 
   async function init() {
     const loadedRemote = await tryLoadRemoteJson();
-    const hasLoadedData = loadedRemote || LISTINGS.length > 0;
+    const hasLoadedData =
+      loadedRemote || LISTINGS.length > 0 || Object.keys(STANDARD_PRODUCTS).length > 0;
 
-    // 支援 URL 參數深層連結：?product=<id>&q=<關鍵字>&brand=<品牌>
+    // 支援 URL 參數深層連結：?product=<id>&q=<關鍵字>&brand=<品牌>&page=<N>
     const urlParams = new URLSearchParams(window.location.search);
     const paramProduct = urlParams.get("product");
     const paramQuery = urlParams.get("q");
     const paramBrand = urlParams.get("brand");
     const paramSource = urlParams.get("source");
     const paramRegion = urlParams.get("region");
+    const paramPage = urlParams.get("page");
     if (paramProduct && STANDARD_PRODUCTS[paramProduct]) {
       state.heroProductId = paramProduct;
     } else if (!state.heroProductId) {
@@ -1536,6 +1663,12 @@
     }
     if (paramQuery) {
       state.search = paramQuery.trim();
+    }
+    if (paramPage) {
+      const parsedPage = Number.parseInt(paramPage, 10);
+      if (Number.isFinite(parsedPage) && parsedPage >= 1) {
+        state.page = parsedPage;
+      }
     }
 
     if (hasLoadedData) {
@@ -1675,15 +1808,6 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modalEl.classList.contains("hidden")) closeModal();
     });
-
-    // 電腦版右下角浮動廣告關閉事件
-    const floatingAd = document.getElementById("floating-ad");
-    const floatingAdClose = document.getElementById("floating-ad-close");
-    if (floatingAd && floatingAdClose) {
-      floatingAdClose.addEventListener("click", () => {
-        floatingAd.classList.add("hidden");
-      });
-    }
 
     // 看板唯讀提醒條關閉按鈕
     const boardBanner = document.getElementById("board-status-banner");

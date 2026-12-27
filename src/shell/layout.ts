@@ -1,6 +1,6 @@
 import { ASSET_VER, escapeHtml } from "../lib/r2";
 
-export type PttActiveNav = "hub" | "ticket" | "give" | "trade" | "swap";
+export type PttActiveNav = "hub" | "ticket" | "give" | "trade" | "swap" | "none";
 
 export interface BreadcrumbItem {
   name: string;
@@ -98,14 +98,14 @@ ${JSON.stringify(opts.jsonLd, null, 2).replace(/<\//g, "<\\/")}
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("twdr_theme") || localStorage.getItem("ecoupon_theme") || localStorage.getItem("taipei_market_theme");
+        var saved = localStorage.getItem("twdr_theme") || localStorage.getItem("taipei_market_theme") || localStorage.getItem("ecoupon_theme");
         document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
       } catch (e) {}
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/ptt/shared/swiss-radar.css?v=${ASSET_VER}" />
 ${extraCssLinks}
   <link rel="stylesheet" href="/ptt/shared/silo.css?v=${ASSET_VER}" />

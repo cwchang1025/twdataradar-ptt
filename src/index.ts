@@ -8,13 +8,15 @@ import {
   renderServiceUnavailable,
   withEdgeCache,
 } from "./lib/r2";
-import { getActiveCitiesFromBoards } from "./pages/market-shared";
+import { getActiveCitiesFromBoards, MARKET_SEO_PAGES } from "./pages/market-shared";
 import { adaptMarketTicketsPayload } from "./lib/ticket-merge";
 import { renderGiveMainPage, renderGiveSubpage } from "./pages/give";
 import { renderPttHubPage } from "./pages/hub";
+import { renderPttNotFoundPage } from "./pages/not-found";
 import { renderPttSitemapXml, renderTicketSitemapXml } from "./pages/sitemap";
 import { renderSwapMainPage, renderSwapSubpage } from "./pages/swap";
 import { renderTicketMainPage } from "./pages/ticket";
+import { renderTicketAboutPage } from "./pages/ticket-about";
 import { renderTicketPdpPage } from "./pages/ticket-pdp";
 import { renderTradeMainPage, renderTradeSubpage } from "./pages/trade";
 import type {
@@ -26,6 +28,8 @@ import type {
 } from "./types";
 
 const app = new Hono<{ Bindings: Env }>();
+
+const VALID_MARKET_SLUGS = new Set(MARKET_SEO_PAGES.map((p) => p.slug));
 
 const R2_KEYS = {
   market: "v1/ptt/market/latest.json",
@@ -61,7 +65,7 @@ async function serveR2JsonProxy(
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+        "Cache-Control": "public, max-age=0, must-revalidate, s-maxage=120, stale-while-revalidate=300",
       },
     });
   });
@@ -79,9 +83,22 @@ app.get("/ptt/give", (c) => c.redirect("/ptt/give/", 301));
 app.get("/ptt/ticket", (c) => c.redirect("/ptt/ticket/", 301));
 app.get("/ptt/trade/swap", (c) => c.redirect("/ptt/swap/", 301));
 app.get("/ptt/trade/swap/", (c) => c.redirect("/ptt/swap/", 301));
-app.get("/ptt/trade/:slug", (c) => c.redirect(`/ptt/trade/${c.req.param("slug")}/`, 301));
-app.get("/ptt/swap/:slug", (c) => c.redirect(`/ptt/swap/${c.req.param("slug")}/`, 301));
-app.get("/ptt/give/:slug", (c) => c.redirect(`/ptt/give/${c.req.param("slug")}/`, 301));
+app.get("/ptt/trade/:slug", (c) => {
+  const slug = c.req.param("slug");
+  if (!VALID_MARKET_SLUGS.has(`trade/${slug}`)) return c.notFound();
+  return c.redirect(`/ptt/trade/${slug}/`, 301);
+});
+app.get("/ptt/swap/:slug", (c) => {
+  const slug = c.req.param("slug");
+  if (!VALID_MARKET_SLUGS.has(`swap/${slug}`)) return c.notFound();
+  return c.redirect(`/ptt/swap/${slug}/`, 301);
+});
+app.get("/ptt/give/:slug", (c) => {
+  const slug = c.req.param("slug");
+  if (!VALID_MARKET_SLUGS.has(`give/${slug}`)) return c.notFound();
+  return c.redirect(`/ptt/give/${slug}/`, 301);
+});
+app.get("/ptt/ticket/about", (c) => c.redirect("/ptt/ticket/about.html", 301));
 app.get("/ptt/ticket/privacy.html", (c) => c.redirect("/privacy/", 301));
 
 // R2 JSON Proxy Endpoints (edge-cached 120s)
@@ -94,12 +111,25 @@ app.get("/ptt/ticket/data/trends.json", (c) => serveR2JsonProxy(c, R2_KEYS.trend
 app.get("/ptt/ticket/data/market-tickets.json", (c) =>
   withEdgeCache(c, async () => {
     const raw = await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets);
+    if (!raw) {
+      return new Response(
+        JSON.stringify({ error: "Data snapshot unavailable", key: R2_KEYS.marketTickets }),
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Retry-After": "60",
+          },
+        }
+      );
+    }
     const adapted = adaptMarketTicketsPayload(raw);
     return new Response(JSON.stringify(adapted), {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=300",
+        "Cache-Control": "public, max-age=0, must-revalidate, s-maxage=120, stale-while-revalidate=300",
       },
     });
   })
@@ -115,16 +145,23 @@ app.get("/ptt/sitemap.xml", (c) =>
       readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.swap, R2_KEYS.market),
       readR2JsonWithFallback<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.give, R2_KEYS.market),
     ]);
+    if (!trade && !swap && !give) {
+      return new Response("Sitemap data unavailable", {
+        status: 503,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": "60",
+        },
+      });
+    }
     const boardsForCities = trade?.BOARDS ?? swap?.BOARDS ?? give?.BOARDS ?? null;
     const activeCities = boardsForCities ? getActiveCitiesFromBoards(boardsForCities) : null;
-    const combinedItems =
-      trade || swap || give
-        ? [
-            ...(trade?.ITEMS ?? []),
-            ...(swap?.ITEMS ?? []),
-            ...(give?.ITEMS ?? []),
-          ]
-        : null;
+    const combinedItems = [
+      ...(trade?.ITEMS ?? []),
+      ...(swap?.ITEMS ?? []),
+      ...(give?.ITEMS ?? []),
+    ];
     return new Response(
       renderPttSitemapXml(stats, activeCities, combinedItems),
       {
@@ -140,8 +177,22 @@ app.get("/ptt/sitemap.xml", (c) =>
 
 app.get("/ptt/ticket/sitemap.xml", (c) =>
   withEdgeCache(c, async () => {
-    const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
-    return new Response(renderTicketSitemapXml(stats), {
+    const [stats, listings, trends] = await Promise.all([
+      readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats),
+      readR2Json<TicketListingsPayload>(c.env.DATA_BUCKET, R2_KEYS.listings),
+      readR2Json<TicketTrendsPayload>(c.env.DATA_BUCKET, R2_KEYS.trends),
+    ]);
+    if (!listings || !trends) {
+      return new Response("Sitemap data unavailable", {
+        status: 503,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": "60",
+        },
+      });
+    }
+    return new Response(renderTicketSitemapXml(stats, listings, trends), {
       status: 200,
       headers: {
         "Content-Type": "application/xml; charset=utf-8",
@@ -155,6 +206,15 @@ app.get("/ptt/ticket/sitemap.xml", (c) =>
 app.get("/ptt/", (c) =>
   withEdgeCache(c, async () => {
     const stats = await readR2Json<MetaStats>(c.env.DATA_BUCKET, R2_KEYS.stats);
+    if (!stats) {
+      return new Response(renderPttHubPage(null), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
     return htmlResponse(renderPttHubPage(stats));
   })
 );
@@ -259,12 +319,18 @@ app.get("/ptt/ticket/", (c) =>
       return renderServiceUnavailable("PTT 票券交易行情資料同步中");
     }
     const isUnified =
-      Boolean(listings.includesLocalMarket) || listings.schemaVersion === "2.0";
+      Boolean(listings.includesLocalMarket) ||
+      listings.schemaVersion === "2.0" ||
+      (listings.listings || []).some((it) => it.source === "local");
     const marketTickets = isUnified
       ? null
       : await readR2Json<MarketPayload>(c.env.DATA_BUCKET, R2_KEYS.marketTickets);
     return htmlResponse(renderTicketMainPage(listings, trends, marketTickets));
   })
+);
+
+app.get("/ptt/ticket/about.html", (c) =>
+  withEdgeCache(c, async () => htmlResponse(renderTicketAboutPage(), 3600))
 );
 
 app.get("/ptt/ticket/p/:file", (c) =>
@@ -283,6 +349,17 @@ app.get("/ptt/ticket/p/:file", (c) =>
     if (!html) return c.notFound();
     return htmlResponse(html);
   })
+);
+
+app.notFound(
+  () =>
+    new Response(renderPttNotFoundPage(), {
+      status: 404,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    })
 );
 
 // Fallback to Cloudflare Workers Static Assets (/ptt/shared/*, /ptt/market/*, /ptt/ticket/styles.css, etc.)

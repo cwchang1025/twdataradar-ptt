@@ -2,14 +2,21 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261222b";
+export const ASSET_VER = "20261227a";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function safeHttpUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
 export function taiwanNowParts(): {
@@ -50,7 +57,8 @@ export async function readR2Json<T>(bucket: R2Bucket, key: string): Promise<T | 
     const obj = await bucket.get(key);
     if (!obj) return null;
     return (await obj.json()) as T;
-  } catch {
+  } catch (err) {
+    console.error(`[R2] read failed for ${key}:`, err);
     return null;
   }
 }
@@ -60,7 +68,8 @@ export async function readR2Text(bucket: R2Bucket, key: string): Promise<string 
     const obj = await bucket.get(key);
     if (!obj) return null;
     return await obj.text();
-  } catch {
+  } catch (err) {
+    console.error(`[R2] read failed for ${key}:`, err);
     return null;
   }
 }
@@ -94,6 +103,7 @@ export async function withEdgeCache(
   const cacheStorage = caches as unknown as { default?: Cache };
   const cache = cacheStorage?.default;
   const keyUrl = new URL(c.req.url);
+  keyUrl.search = "";
   keyUrl.searchParams.set("__v", ASSET_VER);
   const cacheKey = new Request(keyUrl.toString(), { method: "GET" });
 
@@ -103,7 +113,8 @@ export async function withEdgeCache(
   }
 
   const res = await produce();
-  if (cache && res.status === 200) {
+  const cacheControl = res.headers.get("Cache-Control") || "";
+  if (cache && res.status === 200 && !/\bno-store\b/i.test(cacheControl)) {
     c.executionCtx.waitUntil(cache.put(cacheKey, res.clone()));
   }
   return res;
@@ -114,7 +125,7 @@ export function htmlResponse(html: string, ttlSeconds = 300): Response {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": `public, max-age=0, s-maxage=${ttlSeconds}, stale-while-revalidate=600`,
+      "Cache-Control": `public, max-age=0, must-revalidate, s-maxage=${ttlSeconds}, stale-while-revalidate=600`,
     },
   });
 }

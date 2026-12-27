@@ -1,41 +1,119 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>找不到頁面｜PTT 跨板資訊整合｜TW Data Radar</title>
-  <meta name="description" content="你找的 PTT 專區頁面不存在或已移動。回到 PTT 跨板資訊整合，繼續查詢電子票券行情、二手買賣與免費贈送。" />
+  <meta name="description" content="你找的 PTT 專區頁面不存在或已移動。回到 PTT 跨板資訊整合，繼續查詢票券交易行情、免費贈送、二手交易與以物易物。" />
   <meta name="robots" content="noindex" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="icon" type="image/svg+xml" href="/ptt/ticket/favicon.svg" />
-  <style>
-    body { margin: 0; font-family: "Noto Sans TC", system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
-    main { max-width: 640px; margin: 0 auto; padding: 72px 24px; }
-    .code { font-family: ui-monospace, monospace; color: #0f766e; font-weight: 600; letter-spacing: .08em; }
-    h1 { font-size: 2rem; margin: 12px 0; }
-    p { color: #475569; line-height: 1.7; }
-    nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-    nav a { padding: 10px 16px; border: 1px solid #cbd5e1; border-radius: 999px; color: #0f766e; text-decoration: none; background: #fff; }
-    nav a:hover { border-color: #0f766e; }
-    @media (prefers-color-scheme: dark) {
-      body { background: #0b1220; color: #e2e8f0; }
-      p { color: #94a3b8; }
-      nav a { background: #111827; border-color: #334155; color: #2dd4bf; }
-    }
-  </style>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("twdr_theme") || localStorage.getItem("taipei_market_theme") || localStorage.getItem("ecoupon_theme");
+        document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/ptt/shared/swiss-radar.css?v=20261227a" />
 </head>
 <body>
+  <header class="sr-topbar">
+    <div class="sr-container sr-topbar-inner">
+      <div class="sr-topbar-left">
+        <a href="/ptt/" class="sr-brand">
+          <span class="sr-brand-dot" aria-hidden="true"></span>
+          <span>PTT 跨板資訊整合</span>
+        </a>
+        <nav class="sr-nav" aria-label="PTT 跨板資訊整合導覽">
+          <a href="/ptt/ticket/" class="sr-nav-link">票券交易</a>
+          <a href="/ptt/give/" class="sr-nav-link">免費贈送</a>
+          <a href="/ptt/trade/" class="sr-nav-link">二手交易</a>
+          <a href="/ptt/swap/" class="sr-nav-link">以物易物</a>
+        </nav>
+      </div>
+      <div class="sr-topbar-right">
+        <button type="button" id="theme-toggle" class="sr-icon-btn" title="切換淺色 / 深色模式" aria-label="切換淺色或深色模式">
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg id="theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <line x1="12" y1="2" x2="12" y2="5"></line>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line>
+            <line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line>
+            <line x1="2" y1="12" x2="5" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line>
+            <line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="sr-subheader" aria-label="頁面標題">
+    <div class="sr-container sr-subheader-inner">
+      <div class="sr-subheader-left">
+        <h1 class="sr-page-title">找不到這個頁面</h1>
+      </div>
+    </div>
+  </section>
+
   <main>
-    <div class="code">404 NOT FOUND</div>
-    <h1>找不到這個頁面</h1>
-    <p>你找的頁面不存在、已移動，或網址輸入有誤。你可以回到 PTT 專區首頁，或直接前往票券、二手與贈送列表。</p>
-    <nav aria-label="常用入口">
-      <a href="/ptt/">PTT 跨板資訊整合</a>
-      <a href="/ptt/ticket/">電子票券行情</a>
-      <a href="/ptt/trade/">二手買賣</a>
-      <a href="/ptt/give/">免費贈送</a>
-      <a href="/">TW Data Radar 首頁</a>
-    </nav>
+    <section class="sr-main-band" aria-label="找不到頁面">
+      <div class="sr-container">
+        <article class="sr-article-card">
+          <div class="sr-eyebrow">404 NOT FOUND</div>
+          <p>你找的頁面不存在、已移動，或網址輸入有誤。你可以回到 PTT 專區總覽，或直接前往票券、贈送、二手與換物列表。</p>
+          <nav class="sr-ticker-list" aria-label="PTT 專區常用入口">
+            <a class="sr-ticker-row" href="/ptt/" style="text-decoration:none;">
+              <span class="sr-ticker-name">PTT 跨板資訊整合總覽</span>
+              <span class="sr-ticker-val is-accent">/ptt/ →</span>
+            </a>
+            <a class="sr-ticker-row" href="/ptt/ticket/" style="text-decoration:none;">
+              <span class="sr-ticker-name">票券交易與 e-coupon 行情</span>
+              <span class="sr-ticker-val is-accent">/ptt/ticket/ →</span>
+            </a>
+            <a class="sr-ticker-row" href="/ptt/give/" style="text-decoration:none;">
+              <span class="sr-ticker-name">免費贈送總整理</span>
+              <span class="sr-ticker-val is-accent">/ptt/give/ →</span>
+            </a>
+            <a class="sr-ticker-row" href="/ptt/trade/" style="text-decoration:none;">
+              <span class="sr-ticker-name">二手交易列表</span>
+              <span class="sr-ticker-val is-accent">/ptt/trade/ →</span>
+            </a>
+            <a class="sr-ticker-row" href="/ptt/swap/" style="text-decoration:none;">
+              <span class="sr-ticker-name">以物易物列表</span>
+              <span class="sr-ticker-val is-accent">/ptt/swap/ →</span>
+            </a>
+          </nav>
+        </article>
+      </div>
+    </section>
   </main>
+
+  <footer class="sr-footer">
+    <div class="sr-container sr-footer-inner">
+      <div class="sr-footer-left">
+        <strong>© 2026 TW Data Radar</strong>
+        <span aria-hidden="true">·</span>
+        <span>僅提供公開資訊結構化索引，交易請一律返回 PTT 原文站內信聯繫。</span>
+      </div>
+      <div class="sr-footer-right">
+        <a href="/">TW Data Radar 總入口</a>
+        <a href="/about/">關於本站</a>
+        <a href="/privacy/">隱私權政策</a>
+        <a href="mailto:twdataradar@gmail.com">twdataradar@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/ptt/shared/theme.js?v=20261227a" defer></script>
 </body>
 </html>

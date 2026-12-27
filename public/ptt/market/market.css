@@ -33,7 +33,7 @@
 
   --shadow-sm: none;
   --shadow-md: none;
-  --shadow-lg: 0 12px 32px rgba(9, 9, 11, 0.14);
+  --shadow-lg: 0 8px 24px rgba(9, 9, 11, 0.12);
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -41,17 +41,17 @@
 }
 
 [data-theme="dark"] {
-  --bg: #0f1115;
-  --surface: #181b21;
-  --surface-subtle: #222730;
-  --surface-hover: #2a303b;
-  --border: #2a2f3a;
-  --border-strong: #3b4252;
-  --border-hover: #4f586b;
+  --bg: #09090b;
+  --surface: #111113;
+  --surface-subtle: #18181b;
+  --surface-hover: #222226;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --border-hover: #52525b;
 
-  --text: #e5e7eb;
-  --text-secondary: #cbd5e1;
-  --text-muted: #9ca3af;
+  --text: #f4f4f5;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
 
   --accent: #2dd4bf;
   --accent-hover: #5eead4;
@@ -75,7 +75,7 @@
 
   --shadow-sm: none;
   --shadow-md: none;
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 *,
@@ -163,13 +163,13 @@ select {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), #0ea5e9);
+  border-radius: 6px;
+  background: var(--accent);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  box-shadow: none;
 }
 
 .brand-mark svg {
@@ -216,7 +216,7 @@ select {
   height: 7px;
   border-radius: 50%;
   background: var(--free);
-  box-shadow: 0 0 0 3px var(--free-soft);
+  box-shadow: none;
 }
 
 .status-sep {
@@ -268,7 +268,7 @@ select {
   outline: none;
   background: var(--surface);
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: none;
 }
 
 .search-kbd {
@@ -892,15 +892,9 @@ select {
 }
 
 .ad-slot {
-  border: 1.5px dashed var(--border-strong);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--surface),
-    var(--surface) 10px,
-    var(--surface-subtle) 10px,
-    var(--surface-subtle) 20px
-  );
+  background: var(--surface-subtle);
   padding: 14px;
   color: var(--text-secondary);
 }
@@ -2019,6 +2013,35 @@ select {
   background: var(--accent-hover);
 }
 
+html[data-theme="dark"] .btn-primary-link,
+html[data-theme="dark"] .bundle-btn:hover,
+html[data-theme="dark"] .alert-btn:hover,
+html[data-theme="dark"] .btn-aff-preview:hover,
+html[data-theme="dark"] .filter-active-badge,
+html[data-theme="dark"] .city-selected-dot,
+html[data-theme="dark"] .brand-mark {
+  color: #09090b;
+}
+
+.modal-section-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.modal-section-title--tight {
+  margin-bottom: 6px;
+}
+
+.ptt-link.is-disabled {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: default;
+}
+
 /* 13 板規則表 */
 .rules-table {
   width: 100%;
@@ -2152,7 +2175,7 @@ select {
   height: auto;
   object-fit: contain;
   border-radius: 8px;
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   transform-origin: center center;
   will-change: transform;
   cursor: zoom-in;
@@ -4078,15 +4101,18 @@ select {
   display: none;
 }
 
-.origin-text-link {
+.origin-text-link,
+.card-ptt-link {
   color: var(--text-muted);
   text-decoration: none;
   font-size: 11.5px;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: color 0.15s ease;
 }
 
-.origin-text-link:hover {
+.origin-text-link:hover,
+.card-ptt-link:hover {
   color: var(--accent);
 }
 
@@ -4636,19 +4662,22 @@ select {
 
   .market-main-area .toolbar-wrap {
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .market-main-area .toolbar-left {
     width: auto;
+    min-width: 0;
     gap: 6px;
   }
 
   .market-main-area .toolbar-right {
     width: auto;
+    min-width: 0;
+    margin-left: auto;
     justify-content: flex-end;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .market-main-area .toolbar-right > .filter-bar-sort {

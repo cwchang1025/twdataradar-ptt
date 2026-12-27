@@ -33,7 +33,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
     tradeItems.length > 0
       ? tradeItems
           .slice(0, 24)
-          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 7} 縣市 ${boards.length || 35} 個地方板。</p></div>`;
 
@@ -178,13 +178,13 @@ ${renderPaginationBarHtml()}
     dataPath: "/ptt/data/trade.json",
     regionGroups: buildClientRegionGroups(),
   };
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg)};</script>
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg).replace(/<\//g, "<\\/")};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
     title: "PTT 二手交易列表｜地方板買賣即時彙整｜TW Data Radar",
     description:
-      "彙整 PTT 各地方板的二手出售貼文及置底集中串，支援依金額排序、生活圈行政區複選、車站搜尋與過濾多板商業賣家。",
+      "即時彙整 PTT 全台地方板二手買賣文章與置底集中串，自動拆單並標示面交地標與捷運站，支援依價格排序、行政區複選、關鍵字搜尋與過濾多板商業賣家。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/trade/`,
     jsonLd,
     activeNav: "trade",

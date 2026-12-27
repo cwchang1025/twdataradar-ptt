@@ -29,7 +29,7 @@ export function renderSwapMainPage(payload: MarketPayload): string {
     swapItems.length > 0
       ? swapItems
           .slice(0, 24)
-          .map((it) => renderStaticItemCard(it, payload.POSTS || {}))
+          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍以物易物物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
 
@@ -169,7 +169,7 @@ ${renderPaginationBarHtml()}
     dataPath: "/ptt/data/swap.json",
     regionGroups: buildClientRegionGroups(),
   };
-  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg)};</script>
+  const scriptsHtml = `  <script>window.PTT_MARKET_PAGE = ${JSON.stringify(pageCfg).replace(/<\//g, "<\\/")};</script>
   <script src="/ptt/market/market.js?v=${ASSET_VER}"></script>`;
 
   return renderPttLayout({
