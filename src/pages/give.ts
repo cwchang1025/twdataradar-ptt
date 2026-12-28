@@ -4,7 +4,9 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
+  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
+  formatSsrResultCount,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   isLocalBoard,
@@ -21,6 +23,8 @@ import {
 
 export function renderGiveMainPage(payload: MarketPayload): string {
   const giveItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "free");
+  const collapsedEntries = collapseMarketItemsByAuthor(giveItems);
+  const resultCountText = formatSsrResultCount(giveItems.length, collapsedEntries);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const localBoards = boards.filter(isLocalBoard);
@@ -31,10 +35,12 @@ export function renderGiveMainPage(payload: MarketPayload): string {
     : `全台 ${activeCities.size || 17} 縣市 ${localBoards.length || 45} 個地方板`;
 
   const cardsHtml =
-    giveItems.length > 0
-      ? giveItems
+    collapsedEntries.length > 0
+      ? collapsedEntries
           .slice(0, 24)
-          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
+          .map(({ item, otherCount }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          )
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取${sourceScopeText}。</p></div>`;
 
@@ -93,15 +99,17 @@ export function renderGiveMainPage(payload: MarketPayload): string {
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-          <span class="result-count" id="result-count">顯示 ${giveItems.length} 件物件</span>
+          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
+          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
+          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
         </div>
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}
 
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
-            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
-            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
+            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式" aria-pressed="true">卡片</button>
+            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式" aria-pressed="false">列表</button>
           </div>
         </div>
       </section>
@@ -169,6 +177,7 @@ ${renderPaginationBarHtml()}
     canonicalUrl: `${SITE_ORIGIN}/ptt/give/`,
     jsonLd,
     activeNav: "give",
+    showFavoritesBtn: true,
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
       "搜尋贈物、車站或作者...",

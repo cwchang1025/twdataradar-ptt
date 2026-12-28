@@ -127,7 +127,7 @@ export function summarizeHistoryWindow(
   };
 }
 
-function normalizeLegacyRateProducts(
+export function normalizeLegacyRateProducts(
   products: Record<string, StandardProductTrend>
 ): Record<string, StandardProductTrend> {
   const fm = products["fm-points"];
@@ -171,7 +171,7 @@ function normalizeLegacyRateProducts(
   };
 }
 
-function normalizeLegacyRateListing(item: TicketListing): TicketListing {
+export function normalizeLegacyRateListing(item: TicketListing): TicketListing {
   if (
     item.standardProductId === "fm-points" &&
     item.priceType === "per1k" &&
@@ -196,9 +196,10 @@ function normalizeLegacyRateListing(item: TicketListing): TicketListing {
 export function formatMinutesAgo(minutes: number | undefined): string {
   const m = Math.max(0, Math.floor(Number(minutes || 0)));
   if (m < 60) return `${m} 分鐘前`;
+  if (m >= 1440) return `${Math.floor(m / 1440)} 天前`;
   const hours = Math.floor(m / 60);
-  if (hours < 24) return `${hours} 小時前`;
-  return `${Math.floor(hours / 24)} 天前`;
+  const rem = m % 60;
+  return rem > 0 ? `${hours} 小時 ${rem} 分前` : `${hours} 小時前`;
 }
 
 export function computeLiveMinutesAgo(
@@ -236,10 +237,12 @@ export function renderTicketMainPage(
     (listingsPayload.listings || []).some((it) => it.source === "local");
   const merged = isUnifiedPayload
     ? {
-        listings: (listingsPayload.listings || []).map((it) => ({
-          ...it,
-          source: it.source || "ecoupon",
-        })),
+        listings: (listingsPayload.listings || [])
+          .map((it) => ({
+            ...it,
+            source: it.source || "ecoupon",
+          }))
+          .sort((a, b) => (a.postedMinutesAgo || 0) - (b.postedMinutesAgo || 0)),
         posts: listingsPayload.posts || {},
       }
     : mergeTicketListings(listingsPayload, marketTicketsPayload);
@@ -272,7 +275,7 @@ export function renderTicketMainPage(
   const itemRowsHtml =
     available.length > 0
       ? available
-          .slice(0, 25)
+          .slice(0, 30)
           .map((item) => {
             const post = postsMap[item.postId];
             const isLocal = item.source === "local";
@@ -378,7 +381,13 @@ export function renderTicketMainPage(
 
   const availCountByPid: Record<string, number> = {};
   for (const it of available) {
-    if ((it.source !== "local" || it.deliveryMode === "online") && it.standardProductId) {
+    if (
+      (it.source !== "local" || it.deliveryMode === "online") &&
+      it.standardProductId &&
+      it.unitPriceValue != null &&
+      Number.isFinite(Number(it.unitPriceValue)) &&
+      Number(it.unitPriceValue) > 0
+    ) {
       availCountByPid[it.standardProductId] = (availCountByPid[it.standardProductId] || 0) + 1;
     }
   }
@@ -442,18 +451,19 @@ export function renderTicketMainPage(
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
-          { "@type": "ListItem", position: 2, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
+          { "@type": "ListItem", position: 2, name: "票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
         ],
       },
       {
         "@type": "WebApplication",
-        name: "PTT e-coupon 即時庫存與價格行情",
+        name: "PTT 票券交易與 e-coupon 即時行情",
         url: `${SITE_ORIGIN}/ptt/ticket/`,
         applicationCategory: "FinanceApplication",
         operatingSystem: "Web",
         inLanguage: "zh-Hant",
+        publisher: { "@id": `${SITE_ORIGIN}/#organization` },
         description:
-          "即時追蹤 PTT e-coupon 電子票券交易庫存，自動拆解一文多賣並統計近 7/14/30 天最高、行情與最低價格曲線。",
+          "整合 PTT e-coupon 電子票券行情與全台各縣市地方板餐券、禮券、電影票及點數轉讓，自動拆解一文多賣並統計近 7/14/30 天最高、行情與最低價格曲線。",
         offers: {
           "@type": "Offer",
           price: "0",
@@ -506,11 +516,11 @@ export function renderTicketMainPage(
         </div>
         <div class="trend-hero-controls">
           <div class="segmented-control" id="hero-range-selector" role="group" aria-label="時間區間">
-            <button type="button" class="seg-btn" data-days="7">近 7 天</button>
-            <button type="button" class="seg-btn active" data-days="14">近 14 天</button>
-            <button type="button" class="seg-btn" data-days="30">近 30 天</button>
+            <button type="button" class="seg-btn" data-days="7" aria-pressed="false">近 7 天</button>
+            <button type="button" class="seg-btn active" data-days="14" aria-pressed="true">近 14 天</button>
+            <button type="button" class="seg-btn" data-days="30" aria-pressed="false">近 30 天</button>
           </div>
-          <button type="button" id="toggle-hero-chart" class="ghost-btn">收合圖表 ▲</button>
+          <button type="button" id="toggle-hero-chart" class="ghost-btn" aria-expanded="true" aria-controls="hero-chart-body">收合圖表 ▲</button>
         </div>
       </div>
 
@@ -545,9 +555,9 @@ export function renderTicketMainPage(
         <div class="toolbar">
           <div class="toolbar-left">
             <div class="segmented-control source-switcher" id="source-switcher" role="group" aria-label="資料來源">
-              <button type="button" class="seg-btn active" data-source="all">全部來源</button>
-              <button type="button" class="seg-btn" data-source="ecoupon">e-coupon</button>
-              <button type="button" class="seg-btn" data-source="local">地方板</button>
+              <button type="button" class="seg-btn active" data-source="all" aria-pressed="true">全部來源</button>
+              <button type="button" class="seg-btn" data-source="ecoupon" aria-pressed="false">e-coupon</button>
+              <button type="button" class="seg-btn" data-source="local" aria-pressed="false">地方板</button>
             </div>
             <label class="toggle-chip">
               <input type="checkbox" id="filter-available" checked />
@@ -574,8 +584,8 @@ ${regionOptionsHtml}
               <option value="expiry">效期由長到短</option>
             </select>
             <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
-              <button type="button" class="seg-btn active" data-view="list" title="緊湊列表模式">列表</button>
-              <button type="button" class="seg-btn" data-view="card" title="卡片模式">卡片</button>
+              <button type="button" class="seg-btn active" data-view="list" title="緊湊列表模式" aria-pressed="true">列表</button>
+              <button type="button" class="seg-btn" data-view="card" title="卡片模式" aria-pressed="false">卡片</button>
             </div>
           </div>
         </div>

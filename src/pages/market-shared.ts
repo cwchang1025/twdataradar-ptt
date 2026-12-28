@@ -69,7 +69,7 @@ export const CITY_META: readonly CityMetaDef[] = [
     swapSummary: "彙整台北 13 個地方板換飲料、衛生紙與生活用品交換貼文，支援捷運站快篩。",
     giveSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
     tradeIntro:
-      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售物件，自動拆解一文多賣並過濾多板商業帳號。",
+      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售物件，自動拆解一文多賣，支援同賣家依 ID 摺疊顯示、封鎖特定賣家 ID 與收藏清單。",
     swapIntro:
       "彙整 PTT 台北市 13 個地方板的以物易物、換飲料、衛生紙與生活用品互惠交換貼文與置底推文，清楚標示面交路名與鄰近捷運站點。",
     giveIntro:
@@ -532,6 +532,55 @@ export const MARKET_SEO_PAGES: MarketSeoPageConfig[] = [
   ),
 ];
 
+export function normalizeAuthorId(raw: unknown): string {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (!s || s === "—" || s === "-") return "";
+  return s;
+}
+
+export interface CollapsedMarketEntry {
+  item: MarketItem;
+  otherCount: number;
+}
+
+export function collapseMarketItemsByAuthor(items: MarketItem[]): CollapsedMarketEntry[] {
+  const list = items || [];
+  const counts = new Map<string, number>();
+  for (const it of list) {
+    const norm = normalizeAuthorId(it.author);
+    if (!norm) continue;
+    counts.set(norm, (counts.get(norm) || 0) + 1);
+  }
+  const seen = new Set<string>();
+  const out: CollapsedMarketEntry[] = [];
+  for (const it of list) {
+    const norm = normalizeAuthorId(it.author);
+    if (!norm) {
+      out.push({ item: it, otherCount: 0 });
+      continue;
+    }
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push({ item: it, otherCount: Math.max(0, (counts.get(norm) || 1) - 1) });
+  }
+  return out;
+}
+
+export function formatSsrResultCount(
+  totalItems: number,
+  collapsedEntries: CollapsedMarketEntry[]
+): string {
+  const displayCount = collapsedEntries.length;
+  if (displayCount === 0) return "顯示 0 件物件";
+  const hiddenCount = Math.max(0, totalItems - displayCount);
+  if (hiddenCount > 0) {
+    return displayCount > 24
+      ? `顯示 1–24 / 共 ${displayCount} 筆（已摺疊 ${hiddenCount} 件）`
+      : `顯示 ${displayCount} 筆（已摺疊 ${hiddenCount} 件）`;
+  }
+  return displayCount > 24 ? `顯示 1–24 / 共 ${totalItems} 件` : `顯示 ${totalItems} 件物件`;
+}
+
 export function getActiveMarketItems(
   items: MarketItem[],
   predicate?: (it: MarketItem) => boolean
@@ -539,7 +588,6 @@ export function getActiveMarketItems(
   return (items || []).filter(
     (it) =>
       (it.status === "available" || it.status === "pending" || !it.status) &&
-      !it.isReseller &&
       (!predicate || predicate(it))
   );
 }
@@ -654,7 +702,8 @@ export function formatDistrictAndSpots(
 export function renderStaticItemCard(
   item: MarketItem,
   postsMap: Record<string, MarketPost>,
-  index = 0
+  index = 0,
+  authorOtherCount = 0
 ): string {
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
@@ -677,7 +726,7 @@ export function renderStaticItemCard(
   const mediaHtml = validImg
     ? `<div class="card-media">` +
       `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
+      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
       `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>` +
       `</div>`
     : `<div class="card-media"><div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div></div>`;
@@ -746,6 +795,13 @@ export function renderStaticItemCard(
   }
 
   const priceCls = item.intent === "swap" ? " is-swap" : "";
+  const authorCollapsePill =
+    authorOtherCount > 0
+      ? `<div class="card-meta-pills"><span class="bundle-btn author-bundle-btn">此賣家還有 ${authorOtherCount} 件 ▸</span></div>`
+      : "";
+  const favBtnHtml = `<button type="button" class="fav-icon-btn" data-fav-toggle="${escapeHtml(
+    item.id
+  )}" aria-pressed="false" aria-label="加入收藏" title="加入收藏">☆</button>`;
   return (
     `<article class="item-card ssg-card">` +
     `${mediaHtml}` +
@@ -757,6 +813,7 @@ export function renderStaticItemCard(
     `</div>` +
     `<div class="card-title">${escapeHtml(item.title)}</div>` +
     `${meetupBoxHtml}` +
+    `${authorCollapsePill}` +
     `<div class="card-price-row">` +
     `${conditionChip}` +
     `<strong class="card-price num${priceCls}">${escapeHtml(priceText)}</strong>` +
@@ -765,7 +822,7 @@ export function renderStaticItemCard(
     `<span class="card-meta">${escapeHtml(item.author || "—")} · ${escapeHtml(
       item.postedShort || ""
     )}</span>` +
-    `${footerLinkHtml}` +
+    `<div class="card-footer-actions">${favBtnHtml}${footerLinkHtml}</div>` +
     `</div>` +
     `</div>` +
     `</article>`
@@ -953,7 +1010,8 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
 function renderSsrRegionRowsHtml(
   scope: MarketScope,
   defaultCity: string,
-  payload?: MarketPayload
+  payload?: MarketPayload,
+  defaultCategory = "全部"
 ): string {
   const scopePredicate =
     scope === "give"
@@ -961,7 +1019,14 @@ function renderSsrRegionRowsHtml(
       : scope === "swap"
       ? (it: MarketItem) => it.intent === "swap"
       : (it: MarketItem) => it.intent === "sell" && it.category !== "票券/點數";
-  const activeItems = payload ? getActiveMarketItems(payload.ITEMS || [], scopePredicate) : [];
+  const activeItems = payload
+    ? getActiveMarketItems(
+        payload.ITEMS || [],
+        (it) =>
+          scopePredicate(it) &&
+          (!defaultCategory || defaultCategory === "全部" || it.category === defaultCategory)
+      )
+    : [];
   const cityCounts: Record<string, number> = {};
   const regionCounts: Record<string, number> = {};
 
@@ -1029,7 +1094,8 @@ export function renderMarketFilterPanels(
   scope: MarketScope,
   defaultCity = "all",
   payload?: MarketPayload,
-  initialMatchCount = 0
+  initialMatchCount = 0,
+  defaultCategory = "全部"
 ): string {
   const isTrade = scope === "trade";
   const onlineLabel =
@@ -1046,11 +1112,7 @@ export function renderMarketFilterPanels(
       : scope === "swap"
       ? "隱藏標題已標記「已換出」「結束」的物件"
       : "隱藏標題已標記「已售出」「結束」的物件";
-  const resellerLabel = isTrade ? "過濾多板商業賣家" : "過濾多板重複刊登";
-  const resellerTitle = isTrade
-    ? "隱藏跨多板重複刊登同類商品的常駐／準商業帳號"
-    : "隱藏跨多板重複刊登的異常帳號";
-  const regionRowsHtml = renderSsrRegionRowsHtml(scope, defaultCity, payload);
+  const regionRowsHtml = renderSsrRegionRowsHtml(scope, defaultCity, payload, defaultCategory);
 
   return `  <div id="filter-sheet-backdrop" class="filter-sheet-backdrop hidden" aria-hidden="true"></div>
 
@@ -1114,9 +1176,9 @@ export function renderMarketFilterPanels(
       <div class="more-panel-section">
         <div class="more-panel-label">資料來源</div>
         <div class="source-switcher segmented-control" id="source-switcher" role="group" aria-label="資料來源">
-          <button type="button" class="seg-btn active" data-source="all">全部來源</button>
-          <button type="button" class="seg-btn" data-source="article">獨立文章</button>
-          <button type="button" class="seg-btn" data-source="pinned_push">置底集中串</button>
+          <button type="button" class="seg-btn active" data-source="all" aria-pressed="true">全部來源</button>
+          <button type="button" class="seg-btn" data-source="article" aria-pressed="false">獨立文章</button>
+          <button type="button" class="seg-btn" data-source="pinned_push" aria-pressed="false">置底集中串</button>
         </div>
       </div>
       <div class="more-panel-section">
@@ -1127,13 +1189,27 @@ export function renderMarketFilterPanels(
             <span class="swiss-toggle-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="swiss-toggle-row" title="${resellerTitle}">
-          <span>${resellerLabel}</span>
+        <label class="swiss-toggle-row" title="同一賣家多筆物件先收合成最新 1 筆代表卡，搜尋或依價格排序時自動展開">
+          <span>同賣家依 ID 摺疊顯示</span>
           <span class="swiss-toggle-switch">
-            <input type="checkbox" id="filter-hide-reseller" checked />
+            <input type="checkbox" id="filter-collapse-author" checked />
             <span class="swiss-toggle-track" aria-hidden="true"></span>
           </span>
         </label>
+      </div>
+      <div class="more-panel-section blocked-authors-section">
+        <div class="blocked-section-head">
+          <span class="more-panel-label">封鎖特定賣家 ID（跨專區共用）</span>
+          <div class="blocked-head-meta">
+            <span id="blocked-authors-count" class="muted-small num">0 / 300</span>
+            <button type="button" id="blocked-authors-clear-btn" class="loc-drawer-action hidden">清空名單</button>
+          </div>
+        </div>
+        <div class="blocked-author-form">
+          <input type="text" id="blocked-author-input" class="blocked-author-input" placeholder="輸入 PTT ID（逗號或空白可多筆）" autocomplete="off" aria-label="輸入要封鎖的 PTT 賣家 ID" />
+          <button type="button" id="blocked-author-add-btn" class="blocked-add-btn">新增</button>
+        </div>
+        <div id="blocked-authors-list" class="blocked-authors-list" aria-live="polite"></div>
       </div>
     </div>
     <div class="sheet-only-foot">
@@ -1260,6 +1336,8 @@ export function renderMarketSubpage(
 ): string {
   const isTrade = cfg.scope === "trade";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
+  const collapsedEntries = collapseMarketItemsByAuthor(activeItems);
+  const resultCountText = formatSsrResultCount(activeItems.length, collapsedEntries);
   const localBoards = (payload.BOARDS || []).filter(isLocalBoard);
   const hasGiveBoard = (payload.BOARDS || []).some((b) => b.id === "give");
   const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
@@ -1302,10 +1380,12 @@ export function renderMarketSubpage(
       </div>`;
 
   const cardsHtml =
-    activeItems.length > 0
-      ? activeItems
+    collapsedEntries.length > 0
+      ? collapsedEntries
           .slice(0, 24)
-          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
+          .map(({ item, otherCount }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          )
           .join("\n")
       : `<div class="empty-state"><strong>${
           isUnenabledCity
@@ -1358,13 +1438,15 @@ export function renderMarketSubpage(
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-          <span class="result-count" id="result-count">顯示 ${activeItems.length} 件物件</span>
+          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
+          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
+          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
         </div>
         <div class="toolbar-right">
 ${isTrade ? `${renderSortSelectHtml()}\n` : ""}${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
-            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
-            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
+            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式" aria-pressed="true">卡片</button>
+            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式" aria-pressed="false">列表</button>
           </div>
         </div>
       </section>
@@ -1445,6 +1527,7 @@ ${renderPaginationBarHtml()}
     topbarRightHtml: `<a href="${cfg.parentPath}" class="sr-topbar-link mono">← ${escapeHtml(
       cfg.parentName
     )}</a>`,
+    showFavoritesBtn: true,
     breadcrumbs: [
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
       { name: cfg.parentName, href: cfg.parentPath },
@@ -1456,7 +1539,7 @@ ${renderPaginationBarHtml()}
     mainHtml,
     footerLeftHtml: `        <strong>© 2026 TW Data Radar</strong>
         <span aria-hidden="true">·</span>
-        <span>自動彙整全台 ${localBoards.length || 35} 個地方板${
+        <span>自動彙整全台 ${localBoards.length || 45} 個地方板${
           cfg.scope === "give" && hasGiveBoard ? "、PTT give 贈送板" : ""
         }及置底集中串，隱藏電話與 LINE ID，請點原文站內信聯繫。</span>`,
     footerRightHtml: `        ${showCityRules ? `<a href="#board-rules">地方板規則</a>\n        ` : ""}<a href="${cfg.parentPath}">${escapeHtml(cfg.parentName)}</a>
@@ -1467,7 +1550,8 @@ ${renderPaginationBarHtml()}
       cfg.scope,
       cfg.defaultCity || "all",
       payload,
-      activeItems.length
+      activeItems.length,
+      cfg.defaultCategory || "全部"
     )}\n${renderMarketModalAndToast()}`,
     scriptsHtml,
     includeSharedThemeJs: false,

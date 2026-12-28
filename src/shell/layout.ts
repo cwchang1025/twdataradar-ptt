@@ -19,7 +19,7 @@ export interface BreadcrumbItem {
 export interface PttLayoutOptions {
   title: string;
   description: string;
-  canonicalUrl: string;
+  canonicalUrl?: string;
   robots?: string;
   ogImage?: string;
   ogImageAlt?: string;
@@ -29,6 +29,7 @@ export interface PttLayoutOptions {
   extraStyles?: string[];
   topbarSearchHtml?: string;
   topbarRightHtml?: string;
+  showFavoritesBtn?: boolean;
   breadcrumbs: BreadcrumbItem[];
   h1: string;
   pageDesc?: string;
@@ -90,14 +91,16 @@ export function renderPttLayout(opts: PttLayoutOptions): string {
     opts.robots ? `\n  <meta name="robots" content="${escapeHtml(opts.robots)}" />` : ""
   }
   <meta name="theme-color" content="#0f766e" />
-  <link rel="icon" type="image/svg+xml" href="${faviconHref}" />
-  <link rel="canonical" href="${escapeHtml(opts.canonicalUrl)}" />
+  <link rel="icon" type="image/svg+xml" href="${faviconHref}" />${
+    opts.canonicalUrl ? `\n  <link rel="canonical" href="${escapeHtml(opts.canonicalUrl)}" />` : ""
+  }
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="zh_TW" />
   <meta property="og:site_name" content="TW Data Radar" />
   <meta property="og:title" content="${escapeHtml(opts.title)}" />
-  <meta property="og:description" content="${escapeHtml(opts.description)}" />
-  <meta property="og:url" content="${escapeHtml(opts.canonicalUrl)}" />
+  <meta property="og:description" content="${escapeHtml(opts.description)}" />${
+    opts.canonicalUrl ? `\n  <meta property="og:url" content="${escapeHtml(opts.canonicalUrl)}" />` : ""
+  }
   <meta property="og:image" content="${escapeHtml(ogImage)}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -143,8 +146,18 @@ ${extraCssLinks}
       </div>
 ${opts.topbarSearchHtml ? opts.topbarSearchHtml : ""}
       <div class="sr-topbar-right">
-        ${opts.topbarRightHtml ? opts.topbarRightHtml : ""}
-        <button type="button" id="theme-toggle" class="sr-icon-btn" title="切換淺色 / 深色模式" aria-label="切換淺色或深色模式">
+        ${opts.topbarRightHtml ? opts.topbarRightHtml : ""}${
+          opts.showFavoritesBtn
+            ? `
+        <button type="button" id="favorites-open-btn" class="sr-icon-btn sr-fav-btn" title="我的收藏清單" aria-label="開啟我的收藏清單">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+          <span id="favorites-count-badge" class="sr-fav-badge num hidden">0</span>
+        </button>`
+            : ""
+        }
+        <button type="button" id="theme-toggle" class="sr-icon-btn" title="切換淺色 / 深色模式" aria-label="切換淺色或深色模式" aria-pressed="false">
           <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>

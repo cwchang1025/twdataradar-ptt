@@ -52,7 +52,6 @@ export function renderPttNotFoundPage(): string {
     title: "找不到頁面｜PTT 跨板資訊整合｜TW Data Radar",
     description:
       "你找的 PTT 專區頁面不存在或已移動。回到 PTT 跨板資訊整合，繼續查詢票券交易行情、免費贈送、二手交易與以物易物。",
-    canonicalUrl: `${SITE_ORIGIN}/ptt/`,
     robots: "noindex",
     jsonLd,
     activeNav: "none",

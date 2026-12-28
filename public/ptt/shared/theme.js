@@ -27,6 +27,8 @@
     const sun = document.getElementById("theme-icon-sun");
     if (moon) moon.classList.toggle("hidden", cur === "dark");
     if (sun) sun.classList.toggle("hidden", cur !== "dark");
+    const btn = document.getElementById("theme-toggle");
+    if (btn) btn.setAttribute("aria-pressed", String(cur === "dark"));
   }
 
   function initThemeToggle() {

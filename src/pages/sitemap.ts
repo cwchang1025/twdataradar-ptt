@@ -7,7 +7,12 @@ import type {
   TicketTrendsPayload,
 } from "../types";
 import { getActiveMarketItems, MARKET_SEO_PAGES } from "./market-shared";
-import { computeLiveExpiryDaysLeft, summarizeHistoryWindow } from "./ticket";
+import {
+  computeLiveExpiryDaysLeft,
+  normalizeLegacyRateListing,
+  normalizeLegacyRateProducts,
+  summarizeHistoryWindow,
+} from "./ticket";
 
 function toDateOnly(iso: string | undefined, fallback: string): string {
   if (!iso) return fallback;
@@ -68,20 +73,27 @@ export function renderTicketSitemapXml(
   const today = taiwanNowParts().dateStr;
   const ticketMod = toDateOnly(stats?.lastTicketSync, today);
 
+  const normalizedProducts = trends
+    ? normalizeLegacyRateProducts(trends.standardProducts || {})
+    : {};
   const visibleProducts =
     listings && trends
       ? STANDARD_PRODUCTS_CATALOG.filter((p) => {
-          const prodTrend = (trends.standardProducts || {})[p.id];
+          const prodTrend = normalizedProducts[p.id];
           const history = prodTrend?.history || [];
           const isRate = p.id === "fm-points" || p.higherIsBetter;
           const decimals = isRate ? 1 : p.decimals;
           const s7 = summarizeHistoryWindow(history, 7, decimals);
           const availableOffers = (listings.listings || [])
+            .map((o) => normalizeLegacyRateListing(o))
             .filter(
               (o) =>
                 (o.source !== "local" || o.deliveryMode === "online") &&
                 o.standardProductId === p.id &&
-                o.status === "available"
+                o.status === "available" &&
+                o.unitPriceValue != null &&
+                Number.isFinite(Number(o.unitPriceValue)) &&
+                Number(o.unitPriceValue) > 0
             )
             .filter((o) => computeLiveExpiryDaysLeft(o, today) >= 0);
           return !(availableOffers.length === 0 && !s7);

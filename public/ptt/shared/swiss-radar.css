@@ -370,6 +370,32 @@ body.modal-open {
   height: 15px;
 }
 
+.sr-fav-btn {
+  position: relative;
+}
+
+.sr-fav-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background-color: var(--accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid var(--surface);
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .sr-fav-badge {
+  color: #09090b;
+}
+
 /* ==========================================================================
    2. Slim Sub-header Strip (.sr-subheader)
    ========================================================================== */

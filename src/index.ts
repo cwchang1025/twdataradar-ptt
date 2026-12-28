@@ -363,6 +363,33 @@ app.notFound(
 );
 
 // Fallback to Cloudflare Workers Static Assets (/ptt/shared/*, /ptt/market/*, /ptt/ticket/styles.css, etc.)
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+app.all("*", async (c) => {
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (res.status === 404) {
+    const pathname = new URL(c.req.url).pathname;
+    const isStaticAsset = /\.(?:css|js|mjs|json|xml|txt|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|map)$/i.test(
+      pathname
+    );
+    if (isStaticAsset) {
+      return new Response("Not Found", {
+        status: 404,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    if (c.req.method === "GET" || c.req.method === "HEAD") {
+      return new Response(renderPttNotFoundPage(), {
+        status: 404,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+  }
+  return res;
+});
 
 export default app;

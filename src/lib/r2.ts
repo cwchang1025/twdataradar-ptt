@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261227b";
+export const ASSET_VER = "20261228b";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -44,9 +44,16 @@ export function daysUntilExpiry(expiryDate: string | null | undefined, refDateSt
   if (!expiryDate || expiryDate === "無期限" || expiryDate === "未標明") {
     return 999;
   }
-  const match = String(expiryDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const match = String(expiryDate).match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
   if (!match) return 999;
-  const expMs = Date.parse(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+    return 999;
+  }
+  const expMs = Date.UTC(y, m - 1, d);
   const refMs = Date.parse(`${refDateStr}T00:00:00Z`);
   if (Number.isNaN(expMs) || Number.isNaN(refMs)) return 999;
   return Math.round((expMs - refMs) / 86400000);
@@ -132,13 +139,21 @@ export function htmlResponse(html: string, ttlSeconds = 300): Response {
 
 export function renderServiceUnavailable(title = "資料同步中，請稍候再試"): Response {
   const html = `<!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex" />
   <title>${escapeHtml(title)}｜TW Data Radar</title>
   <link rel="icon" type="image/svg+xml" href="/ptt/shared/favicon-hub.svg?v=${ASSET_VER}" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("twdr_theme") || localStorage.getItem("taipei_market_theme") || localStorage.getItem("ecoupon_theme");
+        document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/ptt/shared/swiss-radar.css?v=${ASSET_VER}" />
 </head>
 <body>

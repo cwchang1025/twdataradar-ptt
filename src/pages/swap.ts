@@ -4,7 +4,9 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
+  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
+  formatSsrResultCount,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   renderActiveCityLinksHtml,
@@ -21,15 +23,19 @@ import {
 
 export function renderSwapMainPage(payload: MarketPayload): string {
   const swapItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "swap");
+  const collapsedEntries = collapseMarketItemsByAuthor(swapItems);
+  const resultCountText = formatSsrResultCount(swapItems.length, collapsedEntries);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
-    swapItems.length > 0
-      ? swapItems
+    collapsedEntries.length > 0
+      ? collapsedEntries
           .slice(0, 24)
-          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
+          .map(({ item, otherCount }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          )
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍以物易物物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
 
@@ -90,15 +96,17 @@ export function renderSwapMainPage(payload: MarketPayload): string {
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-          <span class="result-count" id="result-count">顯示 ${swapItems.length} 件物件</span>
+          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
+          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
+          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
         </div>
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}
 
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
-            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
-            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
+            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式" aria-pressed="true">卡片</button>
+            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式" aria-pressed="false">列表</button>
           </div>
         </div>
       </section>
@@ -179,6 +187,7 @@ ${renderPaginationBarHtml()}
     canonicalUrl: `${SITE_ORIGIN}/ptt/swap/`,
     jsonLd,
     activeNav: "swap",
+    showFavoritesBtn: true,
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
       "搜尋換物、想換品項或車站...",

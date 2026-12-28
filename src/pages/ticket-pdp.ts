@@ -5,6 +5,8 @@ import type { TicketListingsPayload, TicketTrendsPayload } from "../types";
 import {
   computeLiveExpiryDaysLeft,
   formatStdValue,
+  normalizeLegacyRateListing,
+  normalizeLegacyRateProducts,
   summarizeHistoryWindow,
 } from "./ticket";
 
@@ -19,7 +21,8 @@ export function renderTicketPdpPage(
   const twNow = taiwanNowParts();
   const syncLabel = listingsPayload.lastSyncText || twNow.syncLabel;
   const nowIso = listingsPayload.generatedAt || twNow.iso;
-  const prodTrend = (trendsPayload.standardProducts || {})[productId];
+  const normalizedProducts = normalizeLegacyRateProducts(trendsPayload.standardProducts || {});
+  const prodTrend = normalizedProducts[productId];
   const history = prodTrend?.history || [];
   const isRate = product.id === "fm-points" || product.higherIsBetter;
   const decimals = isRate ? 1 : product.decimals;
@@ -30,11 +33,15 @@ export function renderTicketPdpPage(
 
   const postsMap = listingsPayload.posts || {};
   const availableOffers = (listingsPayload.listings || [])
+    .map((o) => normalizeLegacyRateListing(o))
     .filter(
       (o) =>
         (o.source !== "local" || o.deliveryMode === "online") &&
         o.standardProductId === productId &&
-        o.status === "available"
+        o.status === "available" &&
+        o.unitPriceValue != null &&
+        Number.isFinite(Number(o.unitPriceValue)) &&
+        Number(o.unitPriceValue) > 0
     )
     .map((o) => ({
       ...o,
@@ -112,13 +119,13 @@ export function renderTicketPdpPage(
     .map(
       (s) =>
         `<tr><td><strong>近 ${s.days} 天</strong>（涵蓋 ${s.actualDays} 日）</td>` +
-        `<td class="num" style="color:var(--min-color);font-weight:700;">${escapeHtml(
+        `<td class="num" style="color:var(${isRate ? "--max-color" : "--min-color"});font-weight:700;">${escapeHtml(
           formatStdValue(product, s.min)
         )}</td>` +
         `<td class="num" style="color:var(--avg-color);font-weight:800;">${escapeHtml(
           formatStdValue(product, s.avg)
         )}</td>` +
-        `<td class="num" style="color:var(--max-color);font-weight:700;">${escapeHtml(
+        `<td class="num" style="color:var(${isRate ? "--min-color" : "--max-color"});font-weight:700;">${escapeHtml(
           formatStdValue(product, s.max)
         )}</td>` +
         `<td class="num">${s.samples} 筆</td></tr>`
@@ -126,7 +133,13 @@ export function renderTicketPdpPage(
     .join("");
 
   const summaryTableHtml = summaryRows
-    ? `<table class="pdp-table"><thead><tr><th scope="col">統計區間</th><th scope="col" class="num">最低價</th><th scope="col" class="num">行情均價</th><th scope="col" class="num">最高價</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${summaryRows}</tbody></table>`
+    ? `<table class="pdp-table"><thead><tr><th scope="col">統計區間</th><th scope="col" class="num">${
+        isRate ? "最低匯率" : "最低價"
+      }</th><th scope="col" class="num">${
+        isRate ? "平均匯率" : "行情均價"
+      }</th><th scope="col" class="num">${
+        isRate ? "最高匯率" : "最高價"
+      }</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${summaryRows}</tbody></table>`
     : `<p class="pdp-empty">近 30 天尚無足夠常態報價樣本，歡迎稍後再回來查看累積行情。</p>`;
 
   const offersRowsHtml = availableOffers
@@ -168,21 +181,27 @@ export function renderTicketPdpPage(
     .map(
       (d) =>
         `<tr><td class="num">${escapeHtml(d.fullDate || d.date)}</td>` +
-        `<td class="num" style="color:var(--min-color);font-weight:700;">${escapeHtml(
+        `<td class="num" style="color:var(${isRate ? "--max-color" : "--min-color"});font-weight:700;">${escapeHtml(
           formatStdValue(product, d.min)
         )}</td>` +
         `<td class="num" style="color:var(--avg-color);font-weight:800;">${escapeHtml(
           formatStdValue(product, d.median ?? d.avg)
         )}</td>` +
-        `<td class="num" style="color:var(--max-color);font-weight:700;">${escapeHtml(
+        `<td class="num" style="color:var(${isRate ? "--min-color" : "--max-color"});font-weight:700;">${escapeHtml(
           formatStdValue(product, d.max)
         )}</td>` +
-        `<td class="num">${d.count} 筆</td></tr>`
+        `<td class="num">${Number(d.count) || 0} 筆</td></tr>`
     )
     .join("");
 
   const dailyTableHtml = dailyRowsHtml
-    ? `<table class="pdp-table"><thead><tr><th scope="col">日期</th><th scope="col" class="num">當日最低</th><th scope="col" class="num">行情中位數</th><th scope="col" class="num">當日最高</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${dailyRowsHtml}</tbody></table>`
+    ? `<table class="pdp-table"><thead><tr><th scope="col">日期</th><th scope="col" class="num">${
+        isRate ? "當日最低匯率" : "當日最低"
+      }</th><th scope="col" class="num">${
+        isRate ? "匯率中位數" : "行情中位數"
+      }</th><th scope="col" class="num">${
+        isRate ? "當日最高匯率" : "當日最高"
+      }</th><th scope="col" class="num">有效樣本</th></tr></thead><tbody>${dailyRowsHtml}</tbody></table>`
     : `<p class="pdp-empty">尚無每日走勢資料。</p>`;
 
   const sameBrand = STANDARD_PRODUCTS_CATALOG.filter(
@@ -215,7 +234,7 @@ export function renderTicketPdpPage(
         "@type": "BreadcrumbList",
         itemListElement: [
           { "@type": "ListItem", position: 1, name: "PTT 跨板資訊整合", item: `${SITE_ORIGIN}/ptt/` },
-          { "@type": "ListItem", position: 2, name: "電子票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
+          { "@type": "ListItem", position: 2, name: "票券交易", item: `${SITE_ORIGIN}/ptt/ticket/` },
           { "@type": "ListItem", position: 3, name: product.shortName, item: canonicalUrl },
         ],
       },
@@ -333,7 +352,7 @@ export function renderTicketPdpPage(
     )}">📈 看互動曲線</a>`,
     breadcrumbs: [
       { name: "PTT 跨板資訊整合", href: "/ptt/" },
-      { name: "電子票券交易", href: "/ptt/ticket/" },
+      { name: "票券交易", href: "/ptt/ticket/" },
       { name: product.shortName },
     ],
     h1: "",

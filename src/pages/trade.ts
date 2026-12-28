@@ -4,7 +4,9 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
+  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
+  formatSsrResultCount,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   renderActiveCityLinksHtml,
@@ -25,17 +27,21 @@ export function renderTradeMainPage(payload: MarketPayload): string {
     payload.ITEMS || [],
     (it) => it.intent === "sell" && it.category !== "票券/點數"
   );
+  const collapsedEntries = collapseMarketItemsByAuthor(tradeItems);
+  const resultCountText = formatSsrResultCount(tradeItems.length, collapsedEntries);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
-    tradeItems.length > 0
-      ? tradeItems
+    collapsedEntries.length > 0
+      ? collapsedEntries
           .slice(0, 24)
-          .map((it, idx) => renderStaticItemCard(it, payload.POSTS || {}, idx))
+          .map(({ item, otherCount }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          )
           .join("\n")
-      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 7} 縣市 ${boards.length || 35} 個地方板。</p></div>`;
+      : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
 
   const rulesHtml = renderBoardRulesTable(payload.BOARDS || []);
 
@@ -74,7 +80,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   };
 
   const subheaderRightHtml = `      <div class="sr-subheader-right">
-        <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 7} 縣市共 ${boards.length || 35} 個地方板與置底集中串">
+        <div class="sr-live-meta mono" title="已收錄 ${activeCities.size || 17} 縣市共 ${boards.length || 45} 個地方板與置底集中串">
           <span class="sr-live-dot" aria-hidden="true"></span>
           <span><strong class="num" id="header-active-count">${tradeItems.length}</strong> 件販售中</span>
           <span class="status-sep" aria-hidden="true">·</span>
@@ -94,7 +100,9 @@ export function renderTradeMainPage(payload: MarketPayload): string {
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
         <div class="toolbar-left">
-          <span class="result-count" id="result-count">顯示 ${tradeItems.length} 件物件</span>
+          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
+          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
+          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
         </div>
 
         <div class="toolbar-right">
@@ -102,8 +110,8 @@ ${renderSortSelectHtml()}
 ${renderPerPageSelectHtml()}
 
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">
-            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式">卡片</button>
-            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式">列表</button>
+            <button type="button" class="seg-btn active" data-view="card" title="圖文卡片模式" aria-pressed="true">卡片</button>
+            <button type="button" class="seg-btn" data-view="list" title="緊湊列表模式" aria-pressed="false">列表</button>
           </div>
         </div>
       </section>
@@ -184,10 +192,11 @@ ${renderPaginationBarHtml()}
   return renderPttLayout({
     title: "PTT 二手交易列表｜地方板買賣即時彙整｜TW Data Radar",
     description:
-      "即時彙整 PTT 全台地方板二手買賣文章與置底集中串，自動拆單並標示面交地標與捷運站，支援依價格排序、行政區複選、關鍵字搜尋與過濾多板商業賣家。",
+      "即時彙整 PTT 全台地方板二手買賣文章與置底集中串，自動拆單並標示面交地標與捷運站，支援依價格排序、行政區複選、同賣家摺疊、封鎖賣家 ID 與收藏清單。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/trade/`,
     jsonLd,
     activeNav: "trade",
+    showFavoritesBtn: true,
     extraStyles: ["/ptt/market/market.css"],
     topbarSearchHtml: renderMarketSearchHtml(
       "搜尋商品、車站或賣家...",

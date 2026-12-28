@@ -6,7 +6,10 @@
   let POSTS = {};
   let ITEMS = [];
   let BOARD_BY_ID = {};
+  let ITEMS_BY_ID = new Map();
+  let ITEMS_BY_POST_ID = new Map();
   let hasLoadedLiveData = false;
+  let userInteractedBeforeLoad = false;
   const TRANSPARENT_GIF =
     "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
@@ -28,6 +31,19 @@
       return true;
     });
     BOARD_BY_ID = Object.fromEntries(BOARDS.map((b) => [b.id, b]));
+    ITEMS_BY_ID = new Map();
+    ITEMS_BY_POST_ID = new Map();
+    for (const it of ITEMS) {
+      if (!it) continue;
+      if (it.id) ITEMS_BY_ID.set(it.id, it);
+      if (it.postId) {
+        if (!ITEMS_BY_POST_ID.has(it.postId)) ITEMS_BY_POST_ID.set(it.postId, []);
+        ITEMS_BY_POST_ID.get(it.postId).push(it);
+      }
+    }
+    if (CATEGORIES.length > 1 && state.category !== "全部" && !CATEGORIES.includes(state.category)) {
+      state.category = "全部";
+    }
   }
 
   applyMarketData(
@@ -57,6 +73,139 @@
 
   const LOCATION_PREF_KEY = "twdr_market_location_pref_v2";
   const LEGACY_CITY_STORAGE_KEY = "twdr_market_last_city";
+  const COLLAPSE_AUTHOR_KEY = "twdr_market_collapse_author_v1";
+  const BLOCKED_AUTHORS_KEY = "twdr_market_blocked_authors_v1";
+  const FAVORITES_KEY = "twdr_market_favorites_v1";
+  const MAX_BLOCKED_AUTHORS = 300;
+  const MAX_FAVORITES = 200;
+
+  const SCOPE_META = {
+    trade: { label: "二手交易", path: "/ptt/trade/" },
+    give: { label: "免費贈送", path: "/ptt/give/" },
+    swap: { label: "以物易物", path: "/ptt/swap/" },
+  };
+
+  function normalizeAuthorId(raw) {
+    const s = String(raw ?? "").trim().toLowerCase();
+    if (!s || s === "—" || s === "-") return "";
+    return s;
+  }
+
+  function loadCollapseAuthorPref() {
+    try {
+      const raw = localStorage.getItem(COLLAPSE_AUTHOR_KEY);
+      if (raw === "false" || raw === "0") return false;
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function saveCollapseAuthorPref(enabled) {
+    try {
+      localStorage.setItem(COLLAPSE_AUTHOR_KEY, enabled ? "true" : "false");
+    } catch (_) {}
+  }
+
+  function loadBlockedAuthorsFromStorage() {
+    try {
+      const raw = localStorage.getItem(BLOCKED_AUTHORS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const out = [];
+      for (const entry of parsed) {
+        const norm = normalizeAuthorId(entry);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        out.push(norm);
+        if (out.length >= MAX_BLOCKED_AUTHORS) break;
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  let blockedAuthors = loadBlockedAuthorsFromStorage();
+  let blockedAuthorsSet = new Set(blockedAuthors);
+
+  function saveBlockedAuthors() {
+    try {
+      localStorage.setItem(BLOCKED_AUTHORS_KEY, JSON.stringify(blockedAuthors));
+    } catch (_) {}
+  }
+
+  function isAuthorBlocked(raw) {
+    const norm = normalizeAuthorId(raw);
+    return Boolean(norm && blockedAuthorsSet.has(norm));
+  }
+
+  function getFavKey(scope, id) {
+    return `${scope}:${id}`;
+  }
+
+  function sanitizeFavoriteRecord(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = String(raw.id || "").trim();
+    const scope = String(raw.scope || "").trim();
+    if (!id || !SCOPE_META[scope]) return null;
+    const postId = String(raw.postId || "").trim();
+    const title = String(raw.title || "").trim();
+    if (!title) return null;
+    const priceDisplay = String(raw.priceDisplay || "依原文").trim();
+    const cities = Array.isArray(raw.cities)
+      ? raw.cities.map((c) => String(c || "").trim()).filter((c) => c && c !== "全國")
+      : [];
+    const author = String(raw.author || "").trim();
+    const postedShort = String(raw.postedShort || "").trim();
+    const pttUrl = safeHttpUrl(raw.pttUrl) || "";
+    const thumb = safeHttpUrl(raw.thumb) || "";
+    const savedAt =
+      typeof raw.savedAt === "number" && Number.isFinite(raw.savedAt) ? raw.savedAt : Date.now();
+    return { id, postId, scope, title, priceDisplay, cities, author, postedShort, pttUrl, thumb, savedAt };
+  }
+
+  function loadFavoritesFromStorage() {
+    try {
+      const raw = localStorage.getItem(FAVORITES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const out = [];
+      for (const entry of parsed) {
+        const clean = sanitizeFavoriteRecord(entry);
+        if (!clean) continue;
+        const key = getFavKey(clean.scope, clean.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(clean);
+        if (out.length >= MAX_FAVORITES) break;
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  let favorites = loadFavoritesFromStorage();
+  let favoriteKeySet = new Set(favorites.map((f) => getFavKey(f.scope, f.id)));
+
+  function saveFavorites() {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch (_) {}
+  }
+
+  function isItemFavorited(id, scope = PAGE_CFG.scope) {
+    if (!id || !SCOPE_META[scope]) return false;
+    return favoriteKeySet.has(getFavKey(scope, id));
+  }
+
+  let lastAuthorGroups = new Map();
+  let currentFavModalScope = "all";
 
   const DEFAULT_REGION_GROUPS = [
     { id: "north-core", label: "北北基", cities: [{ city: "台北市", short: "台北" }, { city: "新北市", short: "新北" }, { city: "基隆市", short: "基隆" }] },
@@ -71,6 +220,102 @@
     Array.isArray(PAGE_CFG.regionGroups) && PAGE_CFG.regionGroups.length > 0
       ? PAGE_CFG.regionGroups
       : DEFAULT_REGION_GROUPS;
+
+  const TAIWAN_CITY_DISTRICTS = {
+    台北市: [
+      "中正區", "大同區", "中山區", "松山區", "大安區", "萬華區",
+      "信義區", "士林區", "北投區", "內湖區", "南港區", "文山區",
+    ],
+    新北市: [
+      "萬里區", "金山區", "板橋區", "汐止區", "深坑區", "石碇區", "瑞芳區", "平溪區",
+      "雙溪區", "貢寮區", "新店區", "坪林區", "烏來區", "永和區", "中和區", "土城區",
+      "三峽區", "樹林區", "鶯歌區", "三重區", "新莊區", "泰山區", "林口區", "蘆洲區",
+      "五股區", "八里區", "淡水區", "三芝區", "石門區",
+      "雙和", "雙和區", "三重蘆洲", "五股八里", "東北角", "北海岸", "深石坪",
+    ],
+    基隆市: ["仁愛區", "信義區", "中正區", "中山區", "安樂區", "暖暖區", "七堵區"],
+    桃園市: [
+      "桃園區", "中壢區", "大溪區", "楊梅區", "蘆竹區", "大園區", "龜山區",
+      "八德區", "龍潭區", "平鎮區", "新屋區", "觀音區", "復興區",
+    ],
+    新竹地區: [
+      "東區", "北區", "香山區", "竹北市", "湖口鄉", "新豐鄉", "新埔鎮", "關西鎮",
+      "芎林鄉", "寶山鄉", "竹東鎮", "五峰鄉", "橫山鄉", "尖石鄉", "北埔鄉", "峨眉鄉",
+    ],
+    苗栗縣: [
+      "苗栗市", "頭份市", "竹南鎮", "後龍鎮", "通霄鎮", "苑裡鎮", "卓蘭鎮", "造橋鄉",
+      "西湖鄉", "頭屋鄉", "公館鄉", "銅鑼鄉", "三義鄉", "大湖鄉", "獅潭鄉", "三灣鄉",
+      "南庄鄉", "泰安鄉",
+    ],
+    台中市: [
+      "中區", "東區", "南區", "西區", "北區", "北屯區", "西屯區", "南屯區",
+      "太平區", "大里區", "霧峰區", "烏日區", "豐原區", "后里區", "石岡區", "東勢區",
+      "和平區", "新社區", "潭子區", "大雅區", "神岡區", "大肚區", "沙鹿區", "龍井區",
+      "梧棲區", "清水區", "大甲區", "外埔區", "大安區",
+    ],
+    彰化縣: [
+      "彰化市", "員林市", "和美鎮", "鹿港鎮", "溪湖鎮", "二林鎮", "田中鎮", "北斗鎮",
+      "花壇鄉", "芬園鄉", "大村鄉", "永靖鄉", "伸港鄉", "線西鄉", "福興鄉", "秀水鄉",
+      "埔心鄉", "埔鹽鄉", "大城鄉", "芳苑鄉", "竹塘鄉", "社頭鄉", "二水鄉", "田尾鄉",
+      "埤頭鄉", "溪州鄉",
+    ],
+    南投縣: [
+      "南投市", "埔里鎮", "草屯鎮", "竹山鎮", "集集鎮", "名間鄉", "鹿谷鄉",
+      "中寮鄉", "魚池鄉", "國姓鄉", "水里鄉", "信義鄉", "仁愛鄉",
+    ],
+    雲林縣: [
+      "斗六市", "斗南鎮", "虎尾鎮", "西螺鎮", "土庫鎮", "北港鎮", "古坑鄉", "大埤鄉",
+      "莿桐鄉", "林內鄉", "二崙鄉", "崙背鄉", "麥寮鄉", "東勢鄉", "褒忠鄉", "台西鄉",
+      "元長鄉", "四湖鄉", "口湖鄉", "水林鄉",
+    ],
+    嘉義地區: [
+      "東區", "西區", "太保市", "朴子市", "布袋鎮", "大林鎮", "民雄鄉", "溪口鄉",
+      "新港鄉", "六腳鄉", "東石鄉", "義竹鄉", "鹿草鄉", "水上鄉", "中埔鄉", "竹崎鄉",
+      "梅山鄉", "番路鄉", "大埔鄉", "阿里山鄉",
+    ],
+    台南市: [
+      "中西區", "東區", "南區", "北區", "安平區", "安南區", "永康區", "歸仁區",
+      "新化區", "左鎮區", "玉井區", "楠西區", "南化區", "仁德區", "關廟區", "龍崎區",
+      "官田區", "麻豆區", "佳里區", "西港區", "七股區", "將軍區", "學甲區", "北門區",
+      "新營區", "後壁區", "白河區", "東山區", "六甲區", "下營區", "柳營區", "鹽水區",
+      "善化區", "大內區", "山上區", "新市區", "安定區",
+    ],
+    高雄市: [
+      "楠梓區", "左營區", "鼓山區", "三民區", "鹽埕區", "前金區", "新興區", "苓雅區",
+      "前鎮區", "旗津區", "小港區", "鳳山區", "大寮區", "鳥松區", "林園區", "仁武區",
+      "大樹區", "大社區", "岡山區", "路竹區", "橋頭區", "梓官區", "彌陀區", "永安區",
+      "燕巢區", "田寮區", "阿蓮區", "茄萣區", "湖內區", "旗山區", "美濃區", "內門區",
+      "杉林區", "甲仙區", "六龜區", "茂林區", "桃源區", "那瑪夏區",
+    ],
+    屏東縣: [
+      "屏東市", "潮州鎮", "東港鎮", "恆春鎮", "萬丹鄉", "長治鄉", "麟洛鄉", "九如鄉",
+      "里港鄉", "鹽埔鄉", "高樹鄉", "萬巒鄉", "內埔鄉", "竹田鄉", "新埤鄉", "枋寮鄉",
+      "新園鄉", "崁頂鄉", "林邊鄉", "南州鄉", "佳冬鄉", "琉球鄉", "車城鄉", "滿州鄉",
+      "枋山鄉", "三地門鄉", "霧台鄉", "瑪家鄉", "泰武鄉", "來義鄉", "春日鄉", "獅子鄉",
+      "牡丹鄉",
+    ],
+    宜蘭縣: [
+      "宜蘭市", "羅東鎮", "蘇澳鎮", "頭城鎮", "礁溪鄉", "壯圍鄉", "員山鄉",
+      "冬山鄉", "五結鄉", "三星鄉", "大同鄉", "南澳鄉",
+    ],
+    花蓮縣: [
+      "花蓮市", "鳳林鎮", "玉里鎮", "新城鄉", "吉安鄉", "壽豐鄉", "光復鄉",
+      "豐濱鄉", "瑞穗鄉", "富里鄉", "秀林鄉", "萬榮鄉", "卓溪鄉",
+    ],
+    台東縣: [
+      "台東市", "成功鎮", "關山鎮", "卑南鄉", "鹿野鄉", "池上鄉", "東河鄉", "長濱鄉",
+      "太麻里鄉", "大武鄉", "綠島鄉", "海端鄉", "延平鄉", "金峰鄉", "達仁鄉", "蘭嶼鄉",
+    ],
+    澎湖縣: ["馬公市", "湖西鄉", "白沙鄉", "西嶼鄉", "望安鄉", "七美鄉"],
+  };
+
+  const DISTRICT_TO_CITIES = new Map();
+  for (const [city, distList] of Object.entries(TAIWAN_CITY_DISTRICTS)) {
+    for (const d of distList) {
+      if (!DISTRICT_TO_CITIES.has(d)) DISTRICT_TO_CITIES.set(d, new Set());
+      DISTRICT_TO_CITIES.get(d).add(city);
+    }
+  }
 
   const CITY_SHORT = {};
   const SHORT_TO_CITY = {};
@@ -133,7 +378,7 @@
     openPanel: null, // null | "location" | "category" | "more"
     category: "全部",
     activeOnly: true,
-    hideReseller: true,
+    collapseAuthor: loadCollapseAuthorPref(),
     sort: "newest",
     view: "card",
     page: 1,
@@ -211,6 +456,17 @@
   function saveLocationPreference() {
     if (isStaticSeoSubpage()) return;
     try {
+      let preservedOnline = Boolean(state.includeOnline);
+      if (PAGE_CFG.scope === "trade") {
+        preservedOnline = false;
+        const rawPrev = localStorage.getItem(LOCATION_PREF_KEY);
+        if (rawPrev) {
+          const prev = JSON.parse(rawPrev);
+          if (prev && typeof prev.online === "boolean") {
+            preservedOnline = prev.online;
+          }
+        }
+      }
       const districtsObj = {};
       for (const [city, dSet] of state.selectedDistrictsByCity.entries()) {
         if (dSet && dSet.size > 0) {
@@ -221,7 +477,7 @@
         cities: Array.from(state.selectedCities),
         districts: districtsObj,
         ship: Boolean(state.includeShipping),
-        online: Boolean(state.includeOnline),
+        online: preservedOnline,
       };
       localStorage.setItem(LOCATION_PREF_KEY, JSON.stringify(payload));
       localStorage.removeItem(LEGACY_CITY_STORAGE_KEY);
@@ -367,7 +623,6 @@
       sp.delete("category");
       sp.delete("source");
       sp.delete("active");
-      sp.delete("reseller");
       sp.delete("sort");
       sp.delete("page");
       sp.delete("per");
@@ -388,7 +643,9 @@
         partialEntries.length === 0;
 
       if (!isPageDefaultCityOnly) {
-        if (fullCities.length === 0 && partialEntries.length === 1) {
+        if (PAGE_CFG.defaultCity && fullCities.length === 0 && partialEntries.length === 0) {
+          sp.set("cities", "all");
+        } else if (fullCities.length === 0 && partialEntries.length === 1) {
           const [onlyCity, distList] = partialEntries[0];
           if (!PAGE_CFG.defaultCity || onlyCity !== PAGE_CFG.defaultCity) {
             sp.set("cities", CITY_SHORT[onlyCity] || onlyCity);
@@ -420,7 +677,6 @@
       if (state.category !== (PAGE_CFG.defaultCategory || "全部")) sp.set("category", state.category);
       if (state.source !== "all") sp.set("source", state.source);
       if (!state.activeOnly) sp.set("active", "0");
-      if (!state.hideReseller) sp.set("reseller", "1");
       if (state.sort !== "newest") sp.set("sort", state.sort);
       if (state.page > 1) sp.set("page", String(state.page));
       if (state.perPage !== 24) sp.set("per", String(state.perPage));
@@ -455,16 +711,65 @@
     window.scrollTo({ top, behavior: "smooth" });
   }
 
-  function getPostSiblings(postId) {
-    return ITEMS.filter((it) => it.postId === postId);
+  function isItemActiveStatus(it) {
+    return Boolean(it && (it.status === "available" || it.status === "pending" || !it.status));
   }
 
-  function showToast(msg) {
+  function getPostSiblings(postId, { activeOnly = false } = {}) {
+    const list = (ITEMS_BY_POST_ID.get(postId) || []).filter((it) => !isAuthorBlocked(it.author));
+    if (!activeOnly) return list;
+    return list.filter(isItemActiveStatus);
+  }
+
+  function districtBelongsToCity(rawDistrict, city, itemCities) {
+    if (!Array.isArray(itemCities) || itemCities.length <= 1) return true;
+    const norm = formatPlaceText(rawDistrict).trim().replace(/^臺/, "台");
+    if (!norm) return false;
+    const owners = DISTRICT_TO_CITIES.get(norm);
+    if (owners) return owners.has(city);
+    if (/^全/.test(norm)) {
+      const short = CITY_SHORT[city] || city.slice(0, 2);
+      return Boolean(short && norm.includes(short));
+    }
+    return false;
+  }
+
+  function renderSiblingStatusBadge(item) {
+    if (!item) return "";
+    if (item.status === "closed") {
+      const label =
+        item.intent === "free" ? "已贈出" : item.intent === "swap" ? "已換出" : "已售出";
+      return `<span class="list-status-pill is-closed">${label}</span>`;
+    }
+    if (item.status === "pending") {
+      return `<span class="list-status-pill is-pending">洽談中</span>`;
+    }
+    return "";
+  }
+
+  function showToast(msg, opts = {}) {
     const el = document.getElementById("toast");
-    el.textContent = msg;
+    if (!el) return;
+    el.innerHTML = "";
+    const textSpan = document.createElement("span");
+    textSpan.textContent = String(msg ?? "");
+    el.appendChild(textSpan);
+    if (opts && typeof opts.actionLabel === "string" && typeof opts.onAction === "function") {
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "toast-action-btn";
+      actionBtn.textContent = opts.actionLabel;
+      actionBtn.addEventListener("click", () => {
+        clearTimeout(toastTimer);
+        el.classList.add("hidden");
+        opts.onAction();
+      });
+      el.appendChild(actionBtn);
+    }
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
+    const duration = typeof opts.duration === "number" ? opts.duration : 2400;
+    toastTimer = setTimeout(() => el.classList.add("hidden"), duration);
   }
 
   async function copyText(text, label) {
@@ -488,7 +793,9 @@
       for (const [city, dSet] of selDistMap.entries()) {
         if (!dSet || dSet.size === 0) continue;
         if (!itemCities.includes(city)) continue;
-        if (itemDistricts.some((d) => dSet.has(d))) return true;
+        if (itemDistricts.some((d) => dSet.has(d) && districtBelongsToCity(d, city, itemCities))) {
+          return true;
+        }
       }
     }
     return false;
@@ -510,10 +817,10 @@
     const incOnline = overrides.includeOnline ?? state.includeOnline;
     const ignoreLocAndDelivery = Boolean(overrides.ignoreLocationAndDelivery);
 
+    if (isAuthorBlocked(item.author)) return false;
     if (state.activeOnly && item.status && item.status !== "available" && item.status !== "pending") {
       return false;
     }
-    if (state.hideReseller && item.isReseller) return false;
 
     if (intent !== "all" && item.intent !== intent) return false;
     if (source !== "all" && item.sourceType !== source) return false;
@@ -571,26 +878,27 @@
     const list = ITEMS.filter((item) => matchesBaseFilters(item));
 
     list.sort((a, b) => {
-      if (state.sort === "newest") return b.postedTs - a.postedTs;
+      const tsDiff = (b.postedTs || 0) - (a.postedTs || 0);
+      if (state.sort === "newest") return tsDiff;
 
       if (state.sort === "free-first") {
         const order = { free: 0, swap: 1, sell: 2 };
         if (order[a.intent] !== order[b.intent]) return order[a.intent] - order[b.intent];
-        return b.postedTs - a.postedTs;
+        return tsDiff;
       }
 
       if (state.sort === "price-asc") {
         const pa = a.price == null ? Number.MAX_SAFE_INTEGER : a.price;
         const pb = b.price == null ? Number.MAX_SAFE_INTEGER : b.price;
         if (pa !== pb) return pa - pb;
-        return b.postedTs - a.postedTs;
+        return tsDiff;
       }
 
       if (state.sort === "price-desc") {
         const pa = a.price == null ? -1 : a.price;
         const pb = b.price == null ? -1 : b.price;
         if (pa !== pb) return pb - pa;
-        return b.postedTs - a.postedTs;
+        return tsDiff;
       }
 
       return 0;
@@ -620,9 +928,274 @@
       !state.activeOnly ||
       state.includeShipping ||
       state.includeOnline ||
-      !state.hideReseller ||
+      !state.collapseAuthor ||
       state.sort !== "newest"
     );
+  }
+
+  function isAuthorCollapseEffective() {
+    return Boolean(state.collapseAuthor && state.search.trim() === "" && state.sort === "newest");
+  }
+
+  function isAuthorCollapseAutoPaused() {
+    return Boolean(
+      state.collapseAuthor && (state.search.trim() !== "" || state.sort !== "newest")
+    );
+  }
+
+  function collapseItemsByAuthor(items) {
+    const entries = [];
+    const groupsByAuthor = new Map();
+    const repByAuthor = new Map();
+    for (const item of items) {
+      const norm = normalizeAuthorId(item.author);
+      if (!norm) {
+        entries.push({ item, otherCount: 0, authorNorm: "" });
+        continue;
+      }
+      if (!repByAuthor.has(norm)) {
+        const entry = { item, otherCount: 0, authorNorm: norm };
+        repByAuthor.set(norm, entry);
+        groupsByAuthor.set(norm, [item]);
+        entries.push(entry);
+      } else {
+        groupsByAuthor.get(norm).push(item);
+        repByAuthor.get(norm).otherCount += 1;
+      }
+    }
+    return { entries, groupsByAuthor };
+  }
+
+  function renderBlockedAuthorsUI() {
+    const countEl = document.getElementById("blocked-authors-count");
+    const clearBtn = document.getElementById("blocked-authors-clear-btn");
+    const listEl = document.getElementById("blocked-authors-list");
+    if (countEl) countEl.textContent = `${blockedAuthors.length} / ${MAX_BLOCKED_AUTHORS}`;
+    if (clearBtn) clearBtn.classList.toggle("hidden", blockedAuthors.length === 0);
+    if (!listEl) return;
+    if (blockedAuthors.length === 0) {
+      listEl.innerHTML = `<div class="blocked-empty-hint">目前沒有封鎖名單</div>`;
+      return;
+    }
+    listEl.innerHTML = blockedAuthors
+      .map(
+        (id) =>
+          `<span class="blocked-author-chip">` +
+          `<span class="mono">${escapeHtml(id)}</span>` +
+          `<button type="button" class="blocked-chip-remove" data-unblock-author="${escapeHtml(
+            id
+          )}" aria-label="解除封鎖 ${escapeHtml(id)}">✕</button>` +
+          `</span>`
+      )
+      .join("");
+  }
+
+  function blockAuthors(rawList, { showUndoToast = false } = {}) {
+    const candidates = Array.isArray(rawList) ? rawList : [rawList];
+    let added = [];
+    let reachedCap = false;
+    let lastDisplay = "";
+    for (const raw of candidates) {
+      const display = String(raw ?? "").trim();
+      const norm = normalizeAuthorId(display);
+      if (!norm || blockedAuthorsSet.has(norm)) continue;
+      if (blockedAuthors.length >= MAX_BLOCKED_AUTHORS) {
+        reachedCap = true;
+        break;
+      }
+      blockedAuthors.unshift(norm);
+      blockedAuthorsSet.add(norm);
+      added.push(norm);
+      lastDisplay = display || norm;
+    }
+    if (added.length === 0) {
+      if (reachedCap) showToast(`封鎖名單已達上限（${MAX_BLOCKED_AUTHORS} 人）`);
+      return false;
+    }
+    saveBlockedAuthors();
+    renderBlockedAuthorsUI();
+    updateHeaderStats();
+    renderAll();
+    if (showUndoToast && added.length === 1) {
+      const targetNorm = added[0];
+      showToast(`已封鎖 ${lastDisplay}（隱藏其全部物件）`, {
+        actionLabel: "復原",
+        duration: 5000,
+        onAction: () => unblockAuthor(targetNorm),
+      });
+    } else if (reachedCap) {
+      showToast(`已新增 ${added.length} 筆，已達上限 ${MAX_BLOCKED_AUTHORS} 人`);
+    } else {
+      showToast(`已封鎖 ${added.length} 位賣家 ID`);
+    }
+    return true;
+  }
+
+  function unblockAuthor(raw) {
+    const norm = normalizeAuthorId(raw);
+    if (!norm || !blockedAuthorsSet.has(norm)) return false;
+    blockedAuthors = blockedAuthors.filter((id) => id !== norm);
+    blockedAuthorsSet = new Set(blockedAuthors);
+    saveBlockedAuthors();
+    renderBlockedAuthorsUI();
+    updateHeaderStats();
+    renderAll();
+    showToast(`已解除封鎖 ${norm}`);
+    return true;
+  }
+
+  function clearBlockedAuthors() {
+    if (blockedAuthors.length === 0) return;
+    blockedAuthors = [];
+    blockedAuthorsSet = new Set();
+    saveBlockedAuthors();
+    renderBlockedAuthorsUI();
+    updateHeaderStats();
+    renderAll();
+    showToast("已清空封鎖賣家名單");
+  }
+
+  function buildFavoriteSnapshot(item) {
+    const post = POSTS[item.postId];
+    return {
+      id: String(item.id || ""),
+      postId: String(item.postId || ""),
+      scope: PAGE_CFG.scope,
+      title: String(item.title || ""),
+      priceDisplay: formatPriceDisplay(item),
+      cities: getItemCities(item),
+      author: String(item.author || ""),
+      postedShort: String(item.postedShort || item.postedAt || ""),
+      pttUrl: safeHttpUrl(post && post.pttUrl) || "",
+      thumb:
+        (Array.isArray(item.images) && item.images.map(safeHttpUrl).find(Boolean)) || "",
+      savedAt: Date.now(),
+    };
+  }
+
+  function findLiveItemForFavorite(fav) {
+    if (!fav || fav.scope !== PAGE_CFG.scope || !hasLoadedLiveData) return null;
+    if (fav.id && ITEMS_BY_ID.has(fav.id)) return ITEMS_BY_ID.get(fav.id);
+    if (fav.postId && ITEMS_BY_POST_ID.has(fav.postId)) {
+      return (
+        (ITEMS_BY_POST_ID.get(fav.postId) || []).find((it) => it && it.title === fav.title) || null
+      );
+    }
+    return null;
+  }
+
+  function reconcileFavoritesWithLiveData() {
+    if (!hasLoadedLiveData || favorites.length === 0) return;
+    let changed = false;
+    for (let i = 0; i < favorites.length; i += 1) {
+      const fav = favorites[i];
+      const live = findLiveItemForFavorite(fav);
+      if (!live) continue;
+      const nextPrice = formatPriceDisplay(live);
+      const nextThumb =
+        (Array.isArray(live.images) && live.images.map(safeHttpUrl).find(Boolean)) || "";
+      const nextUrl = safeHttpUrl(POSTS[live.postId]?.pttUrl) || "";
+      const nextCities = getItemCities(live);
+      if (
+        fav.priceDisplay !== nextPrice ||
+        (nextThumb && fav.thumb !== nextThumb) ||
+        (nextUrl && fav.pttUrl !== nextUrl) ||
+        fav.cities.join(",") !== nextCities.join(",")
+      ) {
+        favorites[i] = {
+          ...fav,
+          priceDisplay: nextPrice,
+          thumb: nextThumb || fav.thumb,
+          pttUrl: nextUrl || fav.pttUrl,
+          cities: nextCities.length > 0 ? nextCities : fav.cities,
+        };
+        changed = true;
+      }
+    }
+    if (changed) saveFavorites();
+  }
+
+  function syncFavoritesHeaderBadge() {
+    const badge = document.getElementById("favorites-count-badge");
+    if (!badge) return;
+    badge.textContent = String(favorites.length);
+    badge.classList.toggle("hidden", favorites.length === 0);
+  }
+
+  function syncFavoriteButtonsInDom(itemId, scope = PAGE_CFG.scope) {
+    if (scope !== PAGE_CFG.scope) return;
+    const faved = isItemFavorited(itemId, scope);
+    document.querySelectorAll(`[data-fav-toggle="${CSS.escape(itemId)}"]`).forEach((btn) => {
+      btn.classList.toggle("is-favorited", faved);
+      btn.setAttribute("aria-pressed", String(faved));
+      btn.setAttribute("aria-label", faved ? "取消收藏" : "加入收藏");
+      btn.title = faved ? "取消收藏" : "加入收藏";
+      if (btn.classList.contains("fav-modal-btn")) {
+        btn.textContent = faved ? "★ 已收藏" : "☆ 加入收藏";
+      } else {
+        btn.textContent = faved ? "★" : "☆";
+      }
+    });
+  }
+
+  function toggleFavoriteByItem(item) {
+    if (!item || !item.id || !SCOPE_META[PAGE_CFG.scope]) return false;
+    const key = getFavKey(PAGE_CFG.scope, item.id);
+    if (favoriteKeySet.has(key)) {
+      favorites = favorites.filter((f) => getFavKey(f.scope, f.id) !== key);
+      favoriteKeySet.delete(key);
+      saveFavorites();
+      syncFavoritesHeaderBadge();
+      syncFavoriteButtonsInDom(item.id, PAGE_CFG.scope);
+      showToast("已取消收藏");
+      return false;
+    }
+    const snap = buildFavoriteSnapshot(item);
+    favorites.unshift(snap);
+    if (favorites.length > MAX_FAVORITES) {
+      favorites = favorites.slice(0, MAX_FAVORITES);
+    }
+    favoriteKeySet = new Set(favorites.map((f) => getFavKey(f.scope, f.id)));
+    saveFavorites();
+    syncFavoritesHeaderBadge();
+    syncFavoriteButtonsInDom(item.id, PAGE_CFG.scope);
+    showToast("已加入收藏清單");
+    return true;
+  }
+
+  function removeFavorite(scope, id) {
+    const key = getFavKey(scope, id);
+    if (!favoriteKeySet.has(key)) return;
+    favorites = favorites.filter((f) => getFavKey(f.scope, f.id) !== key);
+    favoriteKeySet.delete(key);
+    saveFavorites();
+    syncFavoritesHeaderBadge();
+    syncFavoriteButtonsInDom(id, scope);
+  }
+
+  function clearOfflineFavoritesInScope() {
+    if (!hasLoadedLiveData) return 0;
+    const before = favorites.length;
+    favorites = favorites.filter((fav) => {
+      if (fav.scope !== PAGE_CFG.scope) return true;
+      return Boolean(findLiveItemForFavorite(fav));
+    });
+    const removed = before - favorites.length;
+    if (removed > 0) {
+      favoriteKeySet = new Set(favorites.map((f) => getFavKey(f.scope, f.id)));
+      saveFavorites();
+      syncFavoritesHeaderBadge();
+    }
+    return removed;
+  }
+
+  function renderFavToggleBtnHtml(itemId, extraCls = "") {
+    const faved = isItemFavorited(itemId, PAGE_CFG.scope);
+    return `<button type="button" class="fav-icon-btn ${faved ? "is-favorited" : ""} ${extraCls}" data-fav-toggle="${escapeHtml(
+      itemId
+    )}" aria-pressed="${faved ? "true" : "false"}" aria-label="${
+      faved ? "取消收藏" : "加入收藏"
+    }" title="${faved ? "取消收藏" : "加入收藏"}">${faved ? "★" : "☆"}</button>`;
   }
 
   // ---------- 渲染篩選器與面板 ----------
@@ -656,6 +1229,7 @@
         for (const rawD of itemDistricts) {
           const d = String(rawD || "").trim();
           if (!d || seenD.has(d)) continue;
+          if (!districtBelongsToCity(d, c, itemCities)) continue;
           seenD.add(d);
           dMap.set(d, (dMap.get(d) || 0) + 1);
         }
@@ -853,8 +1427,8 @@
           : "含已售出"
       );
     }
-    if (!state.hideReseller) {
-      parts.push(PAGE_CFG.scope === "trade" ? "含商業賣家" : "含重複刊登");
+    if (!state.collapseAuthor) {
+      parts.push("未摺疊同賣家");
     }
     if (PAGE_CFG.scope === "trade" && state.sort !== "newest") {
       if (state.sort === "price-asc") parts.push("價格由低到高");
@@ -936,7 +1510,7 @@
     const moreCount =
       (state.source !== "all" ? 1 : 0) +
       (!state.activeOnly ? 1 : 0) +
-      (!state.hideReseller ? 1 : 0);
+      (!state.collapseAuthor ? 1 : 0);
     if (moreBadge) {
       moreBadge.textContent = String(moreCount);
       moreBadge.classList.toggle("hidden", moreCount === 0);
@@ -1011,7 +1585,7 @@
                   type="button"
                   class="city-chip-solo ${stateCls} ${zeroCls}"
                   data-city-toggle="${escapeHtml(c.city)}"
-                  aria-pressed="${isFull ? "true" : "false"}"
+                  aria-pressed="${isFull ? "true" : isPartial ? "mixed" : "false"}"
                 >${checkMark}${mainLabel}</button>
               `;
             }
@@ -1024,7 +1598,7 @@
                   type="button"
                   class="city-chip-main"
                   data-city-toggle="${escapeHtml(c.city)}"
-                  aria-pressed="${isFull ? "true" : "false"}"
+                  aria-pressed="${isFull ? "true" : isPartial ? "mixed" : "false"}"
                 >${checkMark}${mainLabel}</button>
                 <button
                   type="button"
@@ -1116,15 +1690,6 @@
     }
   }
 
-  function renderIntentCounts() {
-    const intents = ["all", "free", "sell", "swap"];
-    intents.forEach((key) => {
-      const count = ITEMS.filter((it) => matchesBaseFilters(it, { intent: key })).length;
-      const badge = document.querySelector(`[data-count-for="${key}"]`);
-      if (badge) badge.textContent = count;
-    });
-  }
-
   function renderCategoryPills() {
     const el = document.getElementById("category-pills");
     if (!el) return;
@@ -1146,6 +1711,7 @@
     el.innerHTML = CATEGORIES.map(buildCatBtn).join("");
     el.querySelectorAll("[data-category]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        userInteractedBeforeLoad = true;
         state.category = btn.dataset.category;
         resetToFirstPage();
         renderAll();
@@ -1252,8 +1818,11 @@
   function getItemRenderMeta(item) {
     const post = POSTS[item.postId];
     const intentMeta = INTENT_META[item.intent] || INTENT_META.sell;
-    const siblings = getPostSiblings(item.postId);
-    const siblingCount = item.sourceType === "article" ? siblings.length - 1 : 0;
+    const siblings = getPostSiblings(item.postId, { activeOnly: state.activeOnly });
+    const siblingCount =
+      item.sourceType === "article"
+        ? Math.max(0, siblings.filter((s) => s.id !== item.id).length)
+        : 0;
     const itemCities = getItemCities(item);
     const primaryCity = itemCities[0] || "";
     const cityLabel = primaryCity
@@ -1303,11 +1872,11 @@
     const bgLoadingAttr = isHighPriority ? "" : 'loading="lazy"';
     return (
       `<img class="card-media-bg" src="${safeSrc}" alt="" aria-hidden="true" ${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" />` +
-      `<img class="card-media-fg" src="${safeSrc}" alt="${escapeHtml(alt)}" ${fgLoadingAttr} referrerpolicy="no-referrer" data-fallback-id="${escapeHtml(fallbackId)}" />`
+      `<img class="card-media-fg" src="${safeSrc}" alt="${escapeHtml(alt)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" data-fallback-id="${escapeHtml(fallbackId)}" />`
     );
   }
 
-  function renderCardItem(item, index) {
+  function renderCardItem(item, index, authorOtherCount = 0) {
     const {
       post,
       siblingCount,
@@ -1329,6 +1898,16 @@
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
+    const expandBtnHtml =
+      isAuthorCollapseEffective() && authorOtherCount > 0
+        ? `<button type="button" class="bundle-btn author-bundle-btn" data-open-author="${escapeHtml(
+            item.author
+          )}">此賣家還有 ${authorOtherCount} 件 ▸</button>`
+        : siblingCount > 0
+        ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
+            item.postId
+          )}">同篇還有 ${siblingCount} 件 ▸</button>`
+        : "";
 
     const mediaHtml = `<div class="card-media" data-open-item="${escapeHtml(item.id)}">
         ${mediaContent}
@@ -1379,17 +1958,14 @@
               ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
               : ""
           }
-          ${
-            siblingCount > 0
-              ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(item.postId)}">同篇還有 ${siblingCount} 件 ▸</button>`
-              : ""
-          }
+          ${expandBtnHtml}
         </div>
         <div class="card-footer">
           <div class="author-meta">
             <span class="num">${escapeHtml(item.postedShort)}</span>
           </div>
           <div class="card-actions">
+            ${renderFavToggleBtnHtml(item.id)}
             ${originLinkHtml}
           </div>
         </div>
@@ -1397,7 +1973,7 @@
     `;
   }
 
-  function renderListItem(item, index) {
+  function renderListItem(item, index, authorOtherCount = 0) {
     const {
       post,
       intentMeta,
@@ -1420,6 +1996,16 @@
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
+    const expandBtnHtml =
+      isAuthorCollapseEffective() && authorOtherCount > 0
+        ? `<button type="button" class="bundle-btn author-bundle-btn" data-open-author="${escapeHtml(
+            item.author
+          )}">此賣家還有 ${authorOtherCount} 件 ▸</button>`
+        : siblingCount > 0
+        ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
+            item.postId
+          )}">同篇還有 ${siblingCount} 件 ▸</button>`
+        : "";
 
     return `
       <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${escapeHtml(item.id)}">
@@ -1452,11 +2038,7 @@
                   ? `<span class="list-status-pill is-pending">洽中</span>`
                   : ""
               }
-              ${
-                siblingCount > 0
-                  ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(item.postId)}">同篇還有 ${siblingCount} 件 ▸</button>`
-                  : ""
-              }
+              ${expandBtnHtml}
             </div>
           </div>
 
@@ -1483,6 +2065,7 @@
               <span class="num">${escapeHtml(item.postedShort)}</span>
             </div>
             <div class="card-actions">
+              ${renderFavToggleBtnHtml(item.id)}
               ${originLinkHtml}
             </div>
           </div>
@@ -1574,24 +2157,65 @@
     const container = document.getElementById("items-container");
     const countEl = document.getElementById("result-count");
     const resetBtn = document.getElementById("reset-filters-btn");
+    const pausedHintEl = document.getElementById("collapse-paused-hint");
+    const blockedHintEl = document.getElementById("blocked-hidden-hint");
 
     container.className = `items-container view-${state.view}`;
-    const allItems = getFilteredItems();
-    const totalPages = Math.max(1, Math.ceil(allItems.length / state.perPage));
+    const allFiltered = getFilteredItems();
+    const collapseActive = isAuthorCollapseEffective();
+    let displayEntries;
+    if (collapseActive) {
+      const collapsed = collapseItemsByAuthor(allFiltered);
+      displayEntries = collapsed.entries;
+      lastAuthorGroups = collapsed.groupsByAuthor;
+    } else {
+      displayEntries = allFiltered.map((item) => ({
+        item,
+        otherCount: 0,
+        authorNorm: normalizeAuthorId(item.author),
+      }));
+      lastAuthorGroups = new Map();
+    }
+
+    const totalPages = Math.max(1, Math.ceil(displayEntries.length / state.perPage));
     if (state.page > totalPages) {
       state.page = 1;
       syncFilterUrl();
     }
 
     const startIdx = (state.page - 1) * state.perPage;
-    const items = allItems.slice(startIdx, startIdx + state.perPage);
+    const pageEntries = displayEntries.slice(startIdx, startIdx + state.perPage);
+    const collapsedHiddenCount = Math.max(0, allFiltered.length - displayEntries.length);
 
-    if (allItems.length === 0) {
+    if (displayEntries.length === 0) {
       countEl.textContent = "顯示 0 件物件";
+    } else if (collapseActive && collapsedHiddenCount > 0) {
+      countEl.textContent =
+        totalPages > 1
+          ? `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${displayEntries.length} 筆（已摺疊 ${collapsedHiddenCount} 件）`
+          : `顯示 ${displayEntries.length} 筆（已摺疊 ${collapsedHiddenCount} 件）`;
     } else if (totalPages > 1) {
-      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + items.length} / 共 ${allItems.length} 件`;
+      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${allFiltered.length} 件`;
     } else {
-      countEl.textContent = `顯示 ${allItems.length} 件物件`;
+      countEl.textContent = `顯示 ${allFiltered.length} 件物件`;
+    }
+
+    if (pausedHintEl) {
+      pausedHintEl.classList.toggle("hidden", !isAuthorCollapseAutoPaused());
+    }
+
+    if (blockedHintEl) {
+      const blockedHiddenCount =
+        blockedAuthorsSet.size > 0
+          ? ITEMS.filter((it) => isAuthorBlocked(it.author) && (!state.activeOnly || isItemActiveStatus(it))).length
+          : 0;
+      if (blockedHiddenCount > 0) {
+        blockedHintEl.textContent = `已隱藏 ${blockedHiddenCount} 件封鎖賣家物件`;
+        blockedHintEl.classList.remove("hidden");
+      } else {
+        blockedHintEl.textContent = "";
+        blockedHintEl.classList.add("hidden");
+      }
     }
 
     const hasFilters = hasCustomFilters();
@@ -1599,18 +2223,18 @@
 
     const locMatchCountEl = document.getElementById("loc-panel-match-count");
     if (locMatchCountEl) {
-      locMatchCountEl.textContent = String(allItems.length);
+      locMatchCountEl.textContent = String(allFiltered.length);
     }
     const mobileMatchCountEl = document.getElementById("mobile-drawer-match-count");
     if (mobileMatchCountEl) {
-      mobileMatchCountEl.textContent = String(allItems.length);
+      mobileMatchCountEl.textContent = String(allFiltered.length);
     }
 
-    if (items.length === 0) {
+    if (pageEntries.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
           <strong>找不到符合條件的二手或贈送物件</strong>
-          <p>試著調整「地區」範圍、開啟「可寄送／線上」，或取消勾選「隱藏已售出／已贈出」。</p>
+          <p>試著調整「地區」範圍、開啟「可寄送／線上」，或檢查「進階篩選」中的封鎖賣家名單與已售出開關。</p>
         </div>
       `;
       renderPagination(0, 1);
@@ -1618,14 +2242,16 @@
     }
 
     const isList = state.view === "list";
-    container.innerHTML = items
-      .map((item, index) => (isList ? renderListItem(item, index) : renderCardItem(item, index)))
+    container.innerHTML = pageEntries
+      .map(({ item, otherCount }, index) =>
+        isList ? renderListItem(item, index, otherCount) : renderCardItem(item, index, otherCount)
+      )
       .join("");
 
-    renderPagination(allItems.length, totalPages);
+    renderPagination(displayEntries.length, totalPages);
 
     container.querySelectorAll("img[data-fallback-id]").forEach((img) => {
-      const item = ITEMS.find((x) => x.id === img.dataset.fallbackId);
+      const item = ITEMS_BY_ID.get(img.dataset.fallbackId);
       const images =
         item && Array.isArray(item.images)
           ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
@@ -1674,8 +2300,15 @@
 
     container.querySelectorAll("[data-card-item]").forEach((card) => {
       card.addEventListener("click", (e) => {
-        if (e.target.closest("a") || e.target.closest("[data-open-post]")) return;
-        lastTriggerEl = card;
+        if (
+          e.target.closest("a") ||
+          e.target.closest("[data-open-post]") ||
+          e.target.closest("[data-open-author]") ||
+          e.target.closest("[data-fav-toggle]")
+        ) {
+          return;
+        }
+        lastTriggerEl = card.querySelector(".item-title-btn") || card;
         openItemModal(card.dataset.cardItem);
       });
     });
@@ -1683,7 +2316,11 @@
     container.querySelectorAll("[data-open-item]").forEach((el) => {
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        lastTriggerEl = e.currentTarget;
+        const card = el.closest("[data-card-item]");
+        lastTriggerEl =
+          el.tagName === "BUTTON" || el.tagName === "A"
+            ? el
+            : card?.querySelector(".item-title-btn") || el;
         openItemModal(el.dataset.openItem);
       });
     });
@@ -1693,6 +2330,22 @@
         e.stopPropagation();
         lastTriggerEl = e.currentTarget;
         openPostModal(btn.dataset.openPost);
+      });
+    });
+
+    container.querySelectorAll("[data-open-author]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        lastTriggerEl = e.currentTarget;
+        openAuthorModal(btn.dataset.openAuthor);
+      });
+    });
+
+    container.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const item = ITEMS_BY_ID.get(btn.dataset.favToggle);
+        if (item) toggleFavoriteByItem(item);
       });
     });
   }
@@ -1707,6 +2360,7 @@
   function showModal() {
     closeFilterPanels(false);
     modalEl.classList.remove("hidden");
+    document.documentElement.classList.add("modal-open");
     document.body.classList.add("modal-open");
     document.getElementById("modal-close").focus();
   }
@@ -1715,10 +2369,12 @@
     if (lb.isOpen) closeLightbox(false, true);
     if (modalEl.classList.contains("hidden")) return;
     modalEl.classList.add("hidden");
+    document.documentElement.classList.remove("modal-open");
     document.body.classList.remove("modal-open");
-    if (lastTriggerEl && typeof lastTriggerEl.focus === "function") {
+    if (lastTriggerEl && lastTriggerEl.isConnected && typeof lastTriggerEl.focus === "function") {
       lastTriggerEl.focus();
     }
+    lastTriggerEl = null;
   }
 
   // ---------- 圖片燈箱系統 ----------
@@ -1984,6 +2640,7 @@
     lb.suppressBackdropClickUntil = 0;
 
     lightboxEl.classList.remove("hidden");
+    document.documentElement.classList.add("lightbox-open");
     document.body.classList.add("lightbox-open");
     renderLightboxThumbs();
     showSlide(lb.index, true);
@@ -2002,6 +2659,7 @@
     lb.isOpen = false;
     lb.loadToken += 1;
     lightboxEl.classList.remove("is-visible", "is-dragging");
+    document.documentElement.classList.remove("lightbox-open");
     document.body.classList.remove("lightbox-open");
     resetGestureState();
 
@@ -2333,11 +2991,20 @@
   }
 
   function openItemModal(itemId) {
-    const item = ITEMS.find((x) => x.id === itemId);
+    const item = ITEMS_BY_ID.get(itemId);
     if (!item) return;
     const post = POSTS[item.postId];
     const isPinned = item.sourceType === "pinned_push";
-    const siblings = item.sourceType === "article" ? getPostSiblings(item.postId) : [];
+    const siblings =
+      item.sourceType === "article"
+        ? [...getPostSiblings(item.postId)].sort((a, b) => {
+            const ac = a.status === "closed" ? 1 : 0;
+            const bc = b.status === "closed" ? 1 : 0;
+            return ac - bc;
+          })
+        : [];
+    const activeSibCount = siblings.filter(isItemActiveStatus).length;
+    const hasClosedSib = siblings.length > activeSibCount;
     const itemBoards = Array.isArray(item.boards) ? item.boards : [];
     const boardSuffix = itemBoards.length > 0 ? ` · ${itemBoards.join(" / ")}板` : "";
 
@@ -2362,7 +3029,7 @@
                 `<img class="card-media-bg" src="${escapeHtml(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
                 `<img class="card-media-fg" src="${escapeHtml(url)}" alt="${escapeHtml(
                   item.title
-                )} 實拍照片 ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" />` +
+                )} 實拍照片 ${idx + 1}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
                 `</a>`
             )
             .join("")}</div>`
@@ -2384,15 +3051,26 @@
       siblings.length > 1
         ? `
         <div>
-          <div class="modal-section-title">同篇貼文拆解（共 ${siblings.length} 件）</div>
+          <div class="modal-section-title">同篇貼文拆解（共 ${siblings.length} 件${
+            hasClosedSib ? `，${activeSibCount} 件活躍` : ""
+          }）</div>
           <div class="modal-siblings">
             ${siblings
-              .map(
-                (sib) => `
-              <div class="sibling-row ${sib.id === item.id ? "is-current" : ""}">
+              .map((sib) => {
+                const sibMeta = [sib.condition, sib.category]
+                  .map((v) => String(v || "").trim())
+                  .filter(Boolean)
+                  .join(" · ");
+                return `
+              <div class="sibling-row ${sib.id === item.id ? "is-current" : ""} ${
+                  sib.status === "closed" ? "is-closed" : ""
+                }">
                 <div>
-                  <strong>${escapeHtml(sib.title)}</strong>
-                  <div class="muted-small">${escapeHtml(sib.condition)} · ${escapeHtml(sib.category)}</div>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    ${renderSiblingStatusBadge(sib)}
+                    <strong>${escapeHtml(sib.title)}</strong>
+                  </div>
+                  ${sibMeta ? `<div class="muted-small">${escapeHtml(sibMeta)}</div>` : ""}
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                   <strong class="num">${escapeHtml(formatPriceDisplay(sib))}</strong>
@@ -2403,8 +3081,8 @@
                   }
                 </div>
               </div>
-            `
-              )
+            `;
+              })
               .join("")}
           </div>
         </div>
@@ -2463,7 +3141,7 @@
         </div>
         <div>
           <span class="label">物品狀況</span>
-          <strong>${escapeHtml(item.condition)}</strong>
+          <strong>${escapeHtml(String(item.condition || "").trim() || "未標明")}</strong>
         </div>
         <div style="grid-column: 1 / -1;">
           <span class="label">${escapeHtml(deliveryRowLabel)}</span>
@@ -2488,9 +3166,20 @@
       ${siblingsHtml}
 
       <div class="modal-footer-bar">
-        <button type="button" class="btn-copy" id="copy-author-btn">📋 複製賣家 ID（${escapeHtml(
-          item.author
-        )}）</button>
+        <div class="modal-footer-actions-left">
+          <button type="button" class="btn-copy" id="copy-author-btn">📋 複製賣家 ID（${escapeHtml(
+            item.author
+          )}）</button>
+          ${renderFavToggleBtnHtml(item.id, "fav-modal-btn").replace(
+            />[★☆]</,
+            `>${isItemFavorited(item.id, PAGE_CFG.scope) ? "★ 已收藏" : "☆ 加入收藏"}<`
+          )}
+          ${
+            normalizeAuthorId(item.author)
+              ? `<button type="button" class="btn-danger-ghost" id="block-author-btn">🚫 封鎖此賣家</button>`
+              : ""
+          }
+        </div>
         ${
           safeHttpUrl(post && post.pttUrl)
             ? `<a class="btn-primary-link" href="${escapeHtml(
@@ -2540,8 +3229,316 @@
       });
     }
 
+    const blockBtn = document.getElementById("block-author-btn");
+    if (blockBtn) {
+      blockBtn.addEventListener("click", () => {
+        blockAuthors([item.author], { showUndoToast: true });
+        closeModal();
+      });
+    }
+
+    modalBody.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetItem = ITEMS_BY_ID.get(btn.dataset.favToggle);
+        if (targetItem) toggleFavoriteByItem(targetItem);
+      });
+    });
+
     modalBody.querySelectorAll("[data-jump-item]").forEach((btn) => {
       btn.addEventListener("click", () => openItemModal(btn.dataset.jumpItem));
+    });
+
+    showModal();
+  }
+
+  function openAuthorModal(authorRaw) {
+    const norm = normalizeAuthorId(authorRaw);
+    if (!norm) return;
+    const allMatching =
+      lastAuthorGroups.get(norm) ||
+      getFilteredItems().filter((it) => normalizeAuthorId(it.author) === norm);
+    const authorItems = [...allMatching].sort((a, b) => {
+      const ac = a.status === "closed" ? 1 : 0;
+      const bc = b.status === "closed" ? 1 : 0;
+      if (ac !== bc) return ac - bc;
+      return (b.postedTs || 0) - (a.postedTs || 0);
+    });
+    const authorDisplay = (authorItems[0] && authorItems[0].author) || String(authorRaw || norm);
+
+    modalEyebrow.textContent = `賣家全部物件（目前篩選共 ${authorItems.length} 件）`;
+    modalTitle.textContent = authorDisplay;
+
+    const rowsHtml =
+      authorItems.length > 0
+        ? authorItems
+            .map((it) => {
+              const thumbUrl =
+                Array.isArray(it.images) ? it.images.map(safeHttpUrl).find(Boolean) || "" : "";
+              const thumbHtml = thumbUrl
+                ? `<img class="author-item-thumb" src="${escapeHtml(
+                    thumbUrl
+                  )}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+                : `<span class="author-item-thumb is-placeholder" aria-hidden="true">${escapeHtml(
+                    CATEGORY_EMOJI[it.category] || "📦"
+                  )}</span>`;
+              const citiesLabel = getItemCities(it)
+                .map((c) => CITY_SHORT[c] || c)
+                .join("／");
+              const metaText = [citiesLabel, it.condition, it.postedShort]
+                .map((v) => String(v || "").trim())
+                .filter(Boolean)
+                .join(" · ");
+              return `
+                <div class="sibling-row author-item-row ${it.status === "closed" ? "is-closed" : ""}">
+                  ${thumbHtml}
+                  <div class="author-item-body">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      ${renderSiblingStatusBadge(it)}
+                      <button type="button" class="fav-title-btn" data-jump-item="${escapeHtml(
+                        it.id
+                      )}">${escapeHtml(it.title)}</button>
+                    </div>
+                    ${metaText ? `<div class="muted-small">${escapeHtml(metaText)}</div>` : ""}
+                  </div>
+                  <div class="author-item-actions">
+                    <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
+                    ${renderFavToggleBtnHtml(it.id)}
+                    <button type="button" class="btn-detail" data-jump-item="${escapeHtml(
+                      it.id
+                    )}">看詳情</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding:24px;">目前篩選條件下已無此賣家的物件。</div>`;
+
+    modalBody.innerHTML = `
+      <div class="author-modal-actions">
+        <button type="button" class="btn-copy" id="author-modal-copy-btn">📋 複製賣家 ID</button>
+        <button type="button" class="btn-danger-ghost" id="author-modal-block-btn">🚫 封鎖此賣家</button>
+      </div>
+      <div class="modal-siblings">${rowsHtml}</div>
+    `;
+
+    modalBody.querySelectorAll("img.author-item-thumb").forEach((img) => {
+      img.onerror = () => {
+        img.onerror = null;
+        const ph = document.createElement("span");
+        ph.className = "author-item-thumb is-placeholder";
+        ph.setAttribute("aria-hidden", "true");
+        ph.textContent = "📦";
+        img.replaceWith(ph);
+      };
+    });
+
+    document.getElementById("author-modal-copy-btn")?.addEventListener("click", () => {
+      copyText(authorDisplay, "賣家 PTT ID");
+    });
+    document.getElementById("author-modal-block-btn")?.addEventListener("click", () => {
+      blockAuthors([authorDisplay], { showUndoToast: true });
+      closeModal();
+    });
+    modalBody.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetItem = ITEMS_BY_ID.get(btn.dataset.favToggle);
+        if (targetItem) toggleFavoriteByItem(targetItem);
+      });
+    });
+    modalBody.querySelectorAll("[data-jump-item]").forEach((btn) => {
+      btn.addEventListener("click", () => openItemModal(btn.dataset.jumpItem));
+    });
+
+    showModal();
+  }
+
+  function openFavoritesModal(activeScope = currentFavModalScope || "all") {
+    currentFavModalScope = ["all", "trade", "give", "swap"].includes(activeScope)
+      ? activeScope
+      : "all";
+
+    const counts = { all: favorites.length, trade: 0, give: 0, swap: 0 };
+    let offlineInCurrentScopeCount = 0;
+    for (const fav of favorites) {
+      if (counts[fav.scope] !== undefined) counts[fav.scope] += 1;
+      if (fav.scope === PAGE_CFG.scope && hasLoadedLiveData && !findLiveItemForFavorite(fav)) {
+        offlineInCurrentScopeCount += 1;
+      }
+    }
+
+    const filtered =
+      currentFavModalScope === "all"
+        ? favorites
+        : favorites.filter((f) => f.scope === currentFavModalScope);
+
+    modalEyebrow.textContent = `跨專區收藏清單（共 ${favorites.length} / ${MAX_FAVORITES} 筆）`;
+    modalTitle.textContent = "我的收藏清單";
+
+    const tabs = [
+      { key: "all", label: "全部" },
+      { key: "trade", label: "二手交易" },
+      { key: "give", label: "免費贈送" },
+      { key: "swap", label: "以物易物" },
+    ];
+    const tabsHtml = tabs
+      .map(
+        (t) =>
+          `<button type="button" class="fav-scope-tab ${
+            currentFavModalScope === t.key ? "is-active" : ""
+          }" data-fav-scope="${t.key}" role="tab" aria-selected="${
+            currentFavModalScope === t.key ? "true" : "false"
+          }">${t.label} <span class="num">${counts[t.key]}</span></button>`
+      )
+      .join("");
+
+    const listHtml =
+      filtered.length > 0
+        ? filtered
+            .map((fav) => {
+              const isSameScope = fav.scope === PAGE_CFG.scope;
+              const liveItem = isSameScope ? findLiveItemForFavorite(fav) : null;
+              const isOffline = isSameScope && hasLoadedLiveData && !liveItem;
+              const scopeMeta = SCOPE_META[fav.scope] || { label: fav.scope, path: "/ptt/" };
+              const thumbUrl = safeHttpUrl((liveItem && liveItem.images?.[0]) || fav.thumb);
+              const pttUrl = safeHttpUrl(
+                (liveItem && POSTS[liveItem.postId]?.pttUrl) || fav.pttUrl
+              );
+              const displayPrice = liveItem ? formatPriceDisplay(liveItem) : fav.priceDisplay;
+              const citiesArr =
+                liveItem && getItemCities(liveItem).length > 0
+                  ? getItemCities(liveItem)
+                  : fav.cities || [];
+              const citiesLabel = citiesArr.map((c) => CITY_SHORT[c] || c).join("／");
+              const authorStr = (liveItem && liveItem.author) || fav.author || "";
+              const blockedFlag = isAuthorBlocked(authorStr);
+
+              let statusBadgeHtml = "";
+              if (liveItem) {
+                if (liveItem.status === "closed") {
+                  const closedLabel =
+                    liveItem.intent === "free"
+                      ? "已贈出"
+                      : liveItem.intent === "swap"
+                      ? "已換出"
+                      : "已售出";
+                  statusBadgeHtml = `<span class="list-status-pill is-closed">${closedLabel}</span>`;
+                } else if (liveItem.status === "pending") {
+                  statusBadgeHtml = `<span class="list-status-pill is-pending">洽談中</span>`;
+                } else {
+                  statusBadgeHtml = `<span class="fav-badge fav-badge-live">在線</span>`;
+                }
+              } else if (isOffline) {
+                statusBadgeHtml = `<span class="fav-badge fav-badge-offline">已下架或不在最新清單（保留快照）</span>`;
+              } else {
+                statusBadgeHtml = `<span class="fav-badge fav-badge-scope">${escapeHtml(
+                  scopeMeta.label
+                )} · 其他專區快照</span>`;
+              }
+
+              const blockedBadgeHtml = blockedFlag
+                ? `<span class="fav-badge fav-badge-blocked">已封鎖此賣家</span>`
+                : "";
+              const titleHtml = liveItem
+                ? `<button type="button" class="fav-title-btn" data-fav-open-live="${escapeHtml(
+                    liveItem.id
+                  )}">${escapeHtml(liveItem.title)}</button>`
+                : `<div class="fav-title-text">${escapeHtml(fav.title)}</div>`;
+              const thumbHtml = thumbUrl
+                ? `<img class="fav-thumb" src="${escapeHtml(
+                    thumbUrl
+                  )}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
+                : `<span class="fav-thumb is-placeholder" aria-hidden="true">★</span>`;
+              const metaParts = [citiesLabel, authorStr, fav.postedShort]
+                .map((v) => String(v || "").trim())
+                .filter(Boolean)
+                .join(" · ");
+
+              const scopeLinkHtml = !isSameScope
+                ? `<a class="btn-detail fav-scope-link" href="${escapeHtml(scopeMeta.path)}">前往${escapeHtml(
+                    scopeMeta.label
+                  )}</a>`
+                : "";
+
+              return `
+                <div class="fav-row ${isOffline ? "is-offline" : ""}">
+                  ${thumbHtml}
+                  <div class="fav-row-body">
+                    <div class="fav-row-badges">
+                      ${statusBadgeHtml}
+                      ${blockedBadgeHtml}
+                    </div>
+                    ${titleHtml}
+                    ${metaParts ? `<div class="muted-small">${escapeHtml(metaParts)}</div>` : ""}
+                    <div class="fav-row-foot">
+                      <strong class="num">${escapeHtml(displayPrice)}</strong>
+                      <div class="fav-row-actions">
+                        ${scopeLinkHtml}
+                        ${
+                          pttUrl
+                            ? `<a class="origin-text-link num" href="${escapeHtml(
+                                pttUrl
+                              )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
+                            : ""
+                        }
+                        <button type="button" class="btn-detail" data-fav-remove-scope="${escapeHtml(
+                          fav.scope
+                        )}" data-fav-remove-id="${escapeHtml(fav.id)}">取消收藏</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state" style="padding:28px;">此分類目前沒有收藏項目。<p style="margin:6px 0 0;">點擊物件旁的「☆」即可加入收藏，下架後仍保留快照與原文連結。</p></div>`;
+
+    modalBody.innerHTML = `
+      <div class="fav-modal-toolbar">
+        <div class="fav-scope-tabs" role="tablist" aria-label="收藏專區篩選">${tabsHtml}</div>
+        ${
+          hasLoadedLiveData && offlineInCurrentScopeCount > 0
+            ? `<button type="button" class="btn-copy fav-clear-offline-btn" id="fav-clear-offline-btn">清除已下架（${offlineInCurrentScopeCount}）</button>`
+            : ""
+        }
+      </div>
+      <div class="fav-list">${listHtml}</div>
+    `;
+
+    modalBody.querySelectorAll("img.fav-thumb").forEach((img) => {
+      img.onerror = () => {
+        img.onerror = null;
+        const ph = document.createElement("span");
+        ph.className = "fav-thumb is-placeholder";
+        ph.setAttribute("aria-hidden", "true");
+        ph.textContent = "★";
+        img.replaceWith(ph);
+      };
+    });
+
+    modalBody.querySelectorAll("[data-fav-scope]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openFavoritesModal(btn.dataset.favScope);
+      });
+    });
+
+    document.getElementById("fav-clear-offline-btn")?.addEventListener("click", () => {
+      const removed = clearOfflineFavoritesInScope();
+      if (removed > 0) showToast(`已清除 ${removed} 筆當前專區已下架快照`);
+      openFavoritesModal(currentFavModalScope);
+    });
+
+    modalBody.querySelectorAll("[data-fav-open-live]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openItemModal(btn.dataset.favOpenLive);
+      });
+    });
+
+    modalBody.querySelectorAll("[data-fav-remove-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        removeFavorite(btn.dataset.favRemoveScope, btn.dataset.favRemoveId);
+        showToast("已取消收藏");
+        openFavoritesModal(currentFavModalScope);
+      });
     });
 
     showModal();
@@ -2550,7 +3547,13 @@
   function openPostModal(postId) {
     const post = POSTS[postId];
     if (!post) return;
-    const siblings = getPostSiblings(postId);
+    const siblings = [...getPostSiblings(postId)].sort((a, b) => {
+      const ac = a.status === "closed" ? 1 : 0;
+      const bc = b.status === "closed" ? 1 : 0;
+      return ac - bc;
+    });
+    const activeSibCount = siblings.filter(isItemActiveStatus).length;
+    const hasClosedSib = siblings.length > activeSibCount;
 
     const postBoards = Array.isArray(post.boards)
       ? post.boards
@@ -2587,35 +3590,56 @@
         </div>
         <div style="grid-column: 1 / -1;">
           <span class="label">${escapeHtml(postDeliveryLabel)}</span>
-          <strong>${escapeHtml(postDeliverySummary)}</strong> — ${escapeHtml(post.note)}
+          <strong>${escapeHtml(postDeliverySummary)}</strong>${
+            String(post.note || "").trim() ? ` — ${escapeHtml(post.note)}` : ""
+          }
         </div>
       </div>
 
       ${renderCrossBoardLinks(post)}
 
-      <div class="modal-siblings">
-        ${siblings
-          .map(
-            (it) => `
-          <div class="sibling-row">
+      <div>
+        <div class="modal-section-title">一文多賣拆解（共 ${siblings.length} 件${
+          hasClosedSib ? `，${activeSibCount} 件活躍` : ""
+        }）</div>
+        <div class="modal-siblings">
+          ${siblings
+            .map((it) => {
+              const sibMeta = [it.condition, it.summary]
+                .map((v) => String(v || "").trim())
+                .filter(Boolean)
+                .join(" · ");
+              return `
+          <div class="sibling-row ${it.status === "closed" ? "is-closed" : ""}">
             <div>
-              <strong>${escapeHtml(it.title)}</strong>
-              <div class="muted-small">${escapeHtml(it.condition)} · ${escapeHtml(it.summary)}</div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                ${renderSiblingStatusBadge(it)}
+                <strong>${escapeHtml(it.title)}</strong>
+              </div>
+              ${sibMeta ? `<div class="muted-small">${escapeHtml(sibMeta)}</div>` : ""}
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
               <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
               <button type="button" class="btn-detail" data-jump-item="${escapeHtml(it.id)}">看詳情</button>
             </div>
           </div>
-        `
-          )
-          .join("")}
+        `;
+            })
+            .join("")}
+        </div>
       </div>
 
       <div class="modal-footer-bar">
-        <button type="button" class="btn-copy" id="copy-post-author">📋 複製賣家 ID（${escapeHtml(
-          post.author
-        )}）</button>
+        <div class="modal-footer-actions-left">
+          <button type="button" class="btn-copy" id="copy-post-author">📋 複製賣家 ID（${escapeHtml(
+            post.author
+          )}）</button>
+          ${
+            normalizeAuthorId(post.author)
+              ? `<button type="button" class="btn-danger-ghost" id="block-post-author-btn">🚫 封鎖此賣家</button>`
+              : ""
+          }
+        </div>
         ${
           safeHttpUrl(post.pttUrl)
             ? `<a class="btn-primary-link" href="${escapeHtml(
@@ -2626,8 +3650,12 @@
       </div>
     `;
 
-    document.getElementById("copy-post-author").addEventListener("click", () => {
+    document.getElementById("copy-post-author")?.addEventListener("click", () => {
       copyText(post.author, "賣家 PTT ID");
+    });
+    document.getElementById("block-post-author-btn")?.addEventListener("click", () => {
+      blockAuthors([post.author], { showUndoToast: true });
+      closeModal();
     });
 
     modalBody.querySelectorAll("[data-jump-item]").forEach((btn) => {
@@ -2687,7 +3715,7 @@
 
     const distText = hasLocationSelection()
       ? formatLocationPillLabel().replace(/^📍\s*/, "")
-      : `全台 ${BOARDS.length || 35} 板`;
+      : `全台 ${BOARDS.length || 45} 板`;
     const intentText =
       state.intent === "all"
         ? "全部類型（贈送＋出售＋交換）"
@@ -2732,6 +3760,15 @@
     const theme = document.documentElement.getAttribute("data-theme") || "light";
     document.getElementById("theme-icon-moon")?.classList.toggle("hidden", theme === "dark");
     document.getElementById("theme-icon-sun")?.classList.toggle("hidden", theme !== "dark");
+    document.getElementById("theme-toggle")?.setAttribute("aria-pressed", String(theme === "dark"));
+  }
+
+  function syncSegGroupActive(selector, isMatch) {
+    document.querySelectorAll(selector).forEach((b) => {
+      const active = Boolean(isMatch(b));
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
   }
 
   // ---------- Popover / Bottom Sheet 面板控制 ----------
@@ -2886,7 +3923,6 @@
   function renderAll() {
     renderFilterBarUI();
     renderLocationPanel();
-    renderIntentCounts();
     renderCategoryPills();
     renderItems();
   }
@@ -2894,7 +3930,7 @@
   function updateHeaderStats() {
     const activeTotal = ITEMS.filter((x) => {
       const statusOk = x.status === "available" || x.status === "pending" || !x.status;
-      if (!statusOk || x.isReseller) return false;
+      if (!statusOk || isAuthorBlocked(x.author)) return false;
       if (PAGE_CFG.defaultCity && !getItemCities(x).includes(PAGE_CFG.defaultCity)) {
         return false;
       }
@@ -2935,7 +3971,8 @@
     state.activeOnly = true;
     state.includeShipping = false;
     state.includeOnline = false;
-    state.hideReseller = true;
+    state.collapseAuthor = true;
+    saveCollapseAuthorPref(true);
     state.sort = "newest";
     saveLocationPreference();
     resetToFirstPage();
@@ -2943,17 +3980,15 @@
     if (searchInput) searchInput.value = "";
     const activeChk = document.getElementById("filter-active-only");
     if (activeChk) activeChk.checked = true;
-    const resellerChk = document.getElementById("filter-hide-reseller");
-    if (resellerChk) resellerChk.checked = true;
+    const collapseChk = document.getElementById("filter-collapse-author");
+    if (collapseChk) collapseChk.checked = true;
     const sortSel = document.getElementById("sort-select");
     if (sortSel) sortSel.value = "newest";
 
     document.querySelectorAll("#intent-tabs .intent-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.intent === state.intent);
     });
-    document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.source === "all");
-    });
+    syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === "all");
 
     renderAll();
   }
@@ -3121,15 +4156,18 @@
 
     const paramCategory = params.get("category");
     if (paramCategory && paramCategory.trim()) {
-      state.category = paramCategory.trim();
+      const cat = paramCategory.trim();
+      if (!hasLoadedLiveData || CATEGORIES.includes(cat)) {
+        state.category = cat;
+      } else {
+        state.category = PAGE_CFG.defaultCategory || "全部";
+      }
     }
 
     const paramSource = params.get("source");
     if (paramSource && ["all", "article", "pinned_push"].includes(paramSource)) {
       state.source = paramSource;
-      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.source === paramSource);
-      });
+      syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === paramSource);
     }
 
     if (params.get("active") === "0") {
@@ -3138,14 +4176,12 @@
       if (activeChk) activeChk.checked = false;
     }
 
-    if (params.get("reseller") === "1") {
-      state.hideReseller = false;
-      const resellerChk = document.getElementById("filter-hide-reseller");
-      if (resellerChk) resellerChk.checked = false;
-    }
-
     const paramSort = params.get("sort");
-    if (paramSort && ["newest", "price-asc", "price-desc"].includes(paramSort)) {
+    if (
+      PAGE_CFG.scope === "trade" &&
+      paramSort &&
+      ["newest", "price-asc", "price-desc"].includes(paramSort)
+    ) {
       state.sort = paramSort;
       const sortSel = document.getElementById("sort-select");
       if (sortSel) sortSel.value = paramSort;
@@ -3192,6 +4228,7 @@
     body.addEventListener("change", (e) => {
       const chk = e.target.closest(".loc-region-checkbox");
       if (!chk) return;
+      userInteractedBeforeLoad = true;
       const grp = REGION_BY_ID[chk.dataset.regionId];
       if (!grp) return;
       const cities = (grp.cities || []).map((c) => c.city);
@@ -3218,6 +4255,7 @@
       if (toggleBtn) {
         const city = toggleBtn.dataset.cityToggle;
         if (!city) return;
+        userInteractedBeforeLoad = true;
         const isFull = state.selectedCities.has(city);
         const hasPartial = (state.selectedDistrictsByCity.get(city)?.size || 0) > 0;
 
@@ -3249,6 +4287,7 @@
         const city = distBtn.dataset.districtCity;
         const dist = distBtn.dataset.districtName;
         if (!city || !dist) return;
+        userInteractedBeforeLoad = true;
 
         if (state.selectedCities.has(city)) {
           state.selectedCities.delete(city);
@@ -3272,6 +4311,7 @@
       if (selectAllBtn) {
         const city = selectAllBtn.dataset.drawerSelectAll;
         if (!city) return;
+        userInteractedBeforeLoad = true;
         state.selectedDistrictsByCity.delete(city);
         state.selectedCities.add(city);
         saveLocationPreference();
@@ -3284,6 +4324,7 @@
       if (clearDrawerBtn) {
         const city = clearDrawerBtn.dataset.drawerClear;
         if (!city) return;
+        userInteractedBeforeLoad = true;
         state.selectedDistrictsByCity.delete(city);
         state.selectedCities.delete(city);
         saveLocationPreference();
@@ -3293,6 +4334,7 @@
     });
 
     document.getElementById("loc-panel-all-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.selectedCities.clear();
       state.selectedDistrictsByCity.clear();
       state.expandedDistrictCity = null;
@@ -3302,6 +4344,7 @@
     });
 
     document.getElementById("loc-panel-clear-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.selectedCities.clear();
       state.selectedDistrictsByCity.clear();
       state.expandedDistrictCity = null;
@@ -3321,6 +4364,7 @@
     });
 
     document.getElementById("loc-foot-shipping")?.addEventListener("change", (e) => {
+      userInteractedBeforeLoad = true;
       state.includeShipping = e.target.checked;
       saveLocationPreference();
       resetToFirstPage();
@@ -3328,6 +4372,7 @@
     });
 
     document.getElementById("loc-foot-online")?.addEventListener("change", (e) => {
+      userInteractedBeforeLoad = true;
       state.includeOnline = e.target.checked;
       saveLocationPreference();
       resetToFirstPage();
@@ -3338,6 +4383,19 @@
   async function init() {
     syncThemeIcons();
     syncTopbarOffsetVar();
+    syncFavoritesHeaderBadge();
+    renderBlockedAuthorsUI();
+
+    const collapseAuthorInitChk = document.getElementById("filter-collapse-author");
+    if (collapseAuthorInitChk) collapseAuthorInitChk.checked = Boolean(state.collapseAuthor);
+
+    const favOpenBtn = document.getElementById("favorites-open-btn");
+    if (favOpenBtn) {
+      favOpenBtn.addEventListener("click", () => {
+        lastTriggerEl = favOpenBtn;
+        openFavoritesModal("all");
+      });
+    }
 
     const themeToggleBtn = document.getElementById("theme-toggle");
     if (themeToggleBtn) {
@@ -3358,6 +4416,7 @@
     let searchTimer = null;
     if (searchInput) {
       searchInput.addEventListener("input", (e) => {
+        userInteractedBeforeLoad = true;
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           state.search = e.target.value;
@@ -3387,9 +4446,7 @@
     // 手機版預設列表模式，桌機預設卡片模式
     if (!userChoseView) {
       state.view = window.innerWidth <= 768 ? "list" : "card";
-      document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.view === state.view);
-      });
+      syncSegGroupActive(".view-switcher .seg-btn", (b) => b.dataset.view === state.view);
     }
 
     document.addEventListener("keydown", (e) => {
@@ -3407,8 +4464,11 @@
         }
         return;
       }
+      const isModalOpen = Boolean(modalEl && !modalEl.classList.contains("hidden"));
       if (
         e.key === "/" &&
+        !isModalOpen &&
+        !state.openPanel &&
         searchInput &&
         document.activeElement !== searchInput &&
         !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
@@ -3476,15 +4536,22 @@
     document.getElementById("mobile-filter-summary-text")?.addEventListener("click", () => {
       openFilterPanel("mobile");
     });
-    document.getElementById("mobile-filter-reset-btn")?.addEventListener("click", resetAllFilters);
+    document.getElementById("mobile-filter-reset-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
+      resetAllFilters();
+    });
     document.getElementById("mobile-drawer-close-btn")?.addEventListener("click", () => {
       closeFilterPanels(true);
     });
     document.getElementById("mobile-drawer-apply-btn")?.addEventListener("click", () => {
       closeFilterPanels(false);
     });
-    document.getElementById("mobile-drawer-reset-btn")?.addEventListener("click", resetAllFilters);
+    document.getElementById("mobile-drawer-reset-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
+      resetAllFilters();
+    });
     document.getElementById("mobile-loc-all-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.selectedCities.clear();
       state.selectedDistrictsByCity.clear();
       state.expandedDistrictCity = null;
@@ -3506,21 +4573,22 @@
       closeFilterPanels(false);
     });
     document.getElementById("more-panel-reset-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.source = "all";
       state.activeOnly = true;
-      state.hideReseller = true;
+      state.collapseAuthor = true;
+      saveCollapseAuthorPref(true);
       const activeChk = document.getElementById("filter-active-only");
       if (activeChk) activeChk.checked = true;
-      const resellerChk = document.getElementById("filter-hide-reseller");
-      if (resellerChk) resellerChk.checked = true;
-      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.source === "all");
-      });
+      const collapseChk = document.getElementById("filter-collapse-author");
+      if (collapseChk) collapseChk.checked = true;
+      syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === "all");
       resetToFirstPage();
       renderAll();
     });
 
     document.getElementById("shipping-filter-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.includeShipping = !state.includeShipping;
       saveLocationPreference();
       resetToFirstPage();
@@ -3528,6 +4596,7 @@
     });
 
     document.getElementById("online-filter-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
       state.includeOnline = !state.includeOnline;
       saveLocationPreference();
       resetToFirstPage();
@@ -3548,8 +4617,8 @@
 
     document.querySelectorAll("#source-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        userInteractedBeforeLoad = true;
+        syncSegGroupActive("#source-switcher .seg-btn", (b) => b === btn);
         state.source = btn.dataset.source;
         resetToFirstPage();
         renderAll();
@@ -3557,18 +4626,72 @@
     });
 
     document.getElementById("filter-active-only")?.addEventListener("change", (e) => {
+      userInteractedBeforeLoad = true;
       state.activeOnly = e.target.checked;
       resetToFirstPage();
       renderAll();
     });
 
-    document.getElementById("filter-hide-reseller")?.addEventListener("change", (e) => {
-      state.hideReseller = e.target.checked;
+    document.getElementById("filter-collapse-author")?.addEventListener("change", (e) => {
+      userInteractedBeforeLoad = true;
+      state.collapseAuthor = e.target.checked;
+      saveCollapseAuthorPref(state.collapseAuthor);
       resetToFirstPage();
       renderAll();
     });
 
+    const blockedInputEl = document.getElementById("blocked-author-input");
+    const submitBlockedInput = () => {
+      if (!blockedInputEl) return;
+      const raw = String(blockedInputEl.value || "").trim();
+      if (!raw) return;
+      const tokens = raw.split(/[\s,，、;；]+/).filter(Boolean);
+      if (tokens.length > 0) {
+        blockAuthors(tokens);
+      }
+      blockedInputEl.value = "";
+    };
+    document.getElementById("blocked-author-add-btn")?.addEventListener("click", submitBlockedInput);
+    blockedInputEl?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitBlockedInput();
+      }
+    });
+    document.getElementById("blocked-authors-list")?.addEventListener("click", (e) => {
+      const rmBtn = e.target.closest("[data-unblock-author]");
+      if (!rmBtn) return;
+      unblockAuthor(rmBtn.dataset.unblockAuthor);
+    });
+    document.getElementById("blocked-authors-clear-btn")?.addEventListener("click", () => {
+      clearBlockedAuthors();
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === BLOCKED_AUTHORS_KEY) {
+        blockedAuthors = loadBlockedAuthorsFromStorage();
+        blockedAuthorsSet = new Set(blockedAuthors);
+        renderBlockedAuthorsUI();
+        updateHeaderStats();
+        renderAll();
+      } else if (e.key === FAVORITES_KEY) {
+        favorites = loadFavoritesFromStorage();
+        favoriteKeySet = new Set(favorites.map((f) => getFavKey(f.scope, f.id)));
+        syncFavoritesHeaderBadge();
+        favorites.forEach((f) => {
+          if (f.scope === PAGE_CFG.scope) syncFavoriteButtonsInDom(f.id, f.scope);
+        });
+        renderItems();
+      } else if (e.key === COLLAPSE_AUTHOR_KEY) {
+        state.collapseAuthor = loadCollapseAuthorPref();
+        const collapseChk = document.getElementById("filter-collapse-author");
+        if (collapseChk) collapseChk.checked = Boolean(state.collapseAuthor);
+        renderAll();
+      }
+    });
+
     document.getElementById("sort-select")?.addEventListener("change", (e) => {
+      userInteractedBeforeLoad = true;
       state.sort = e.target.value;
       resetToFirstPage();
       renderFilterBarUI();
@@ -3578,6 +4701,7 @@
     const perPageSelect = document.getElementById("per-page-select");
     if (perPageSelect) {
       perPageSelect.addEventListener("change", (e) => {
+        userInteractedBeforeLoad = true;
         const nextPer = Number.parseInt(e.target.value, 10);
         state.perPage = VALID_PER_PAGES.includes(nextPer) ? nextPer : 24;
         resetToFirstPage();
@@ -3587,15 +4711,17 @@
 
     document.querySelectorAll(".view-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        syncSegGroupActive(".view-switcher .seg-btn", (b) => b === btn);
         userChoseView = true;
         state.view = btn.dataset.view;
         renderItems();
       });
     });
 
-    document.getElementById("reset-filters-btn")?.addEventListener("click", resetAllFilters);
+    document.getElementById("reset-filters-btn")?.addEventListener("click", () => {
+      userInteractedBeforeLoad = true;
+      resetAllFilters();
+    });
 
     document.querySelectorAll('a[href="#board-rules"]').forEach((link) => {
       link.addEventListener("click", (e) => {
@@ -3683,18 +4809,24 @@
 
     if (ITEMS.length > 0) {
       hasLoadedLiveData = true;
+      reconcileFavoritesWithLiveData();
+      syncFavoritesHeaderBadge();
       updateHeaderStats();
       applySavedLocationPreferenceIfEligible();
       renderAll();
     } else {
       const loaded = await refreshLiveData();
       if (loaded || hasLoadedLiveData) {
-        if (PAGE_CFG.defaultCity && !hasUrlLocationParam && getKnownCities().includes(PAGE_CFG.defaultCity)) {
-          state.selectedCities.add(PAGE_CFG.defaultCity);
+        reconcileFavoritesWithLiveData();
+        syncFavoritesHeaderBadge();
+        if (!userInteractedBeforeLoad) {
+          if (PAGE_CFG.defaultCity && !hasUrlLocationParam && getKnownCities().includes(PAGE_CFG.defaultCity)) {
+            state.selectedCities.add(PAGE_CFG.defaultCity);
+          }
+          // Re-apply URL validation now that BOARDS and CATEGORIES have loaded
+          parseInitialUrlParams(searchInput);
+          applySavedLocationPreferenceIfEligible();
         }
-        // Re-apply URL city validation now that BOARDS has loaded
-        parseInitialUrlParams(searchInput);
-        applySavedLocationPreferenceIfEligible();
         renderAll();
       }
     }

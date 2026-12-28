@@ -281,16 +281,44 @@
     return history.slice(-days);
   }
 
+  function isEligibleForTrend(item) {
+    return Boolean(
+      item &&
+        (item.source !== "local" || item.deliveryMode === "online") &&
+        item.standardProductId
+    );
+  }
+
   function getLiveOffersForProduct(productId) {
     return LISTINGS.filter(
       (item) =>
-        (item.source !== "local" || item.deliveryMode === "online") &&
+        isEligibleForTrend(item) &&
         item.standardProductId === productId &&
         item.status === "available" &&
         item.unitPriceValue != null &&
         Number.isFinite(Number(item.unitPriceValue)) &&
         Number(item.unitPriceValue) > 0
     );
+  }
+
+  function syncPageUrl() {
+    if (typeof window === "undefined" || !window.history || !window.history.replaceState) return;
+    try {
+      const url = new URL(window.location.href);
+      if (state.page > 1) url.searchParams.set("page", String(state.page));
+      else url.searchParams.delete("page");
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      const cur = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (next !== cur) window.history.replaceState(null, "", url);
+    } catch (_) {}
+  }
+
+  function syncSegGroupActive(selector, isMatch) {
+    document.querySelectorAll(selector).forEach((b) => {
+      const active = Boolean(isMatch(b));
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
   }
 
   function computeProductStats(productId, days) {
@@ -385,7 +413,7 @@
 
   // 計算單一商品與近 7 天加權均價的差異（一般品項越低越划算；匯率品項 1:XXX 越高越划算）
   function getDealInfo(item) {
-    if (!item.standardProductId) return null;
+    if (!isEligibleForTrend(item)) return null;
     if (item.unitPriceValue == null || !(Number(item.unitPriceValue) > 0)) return null;
     if (dealCache.has(item.id)) return dealCache.get(item.id);
 
@@ -793,11 +821,14 @@
     const products = Object.values(STANDARD_PRODUCTS);
     pillsEl.innerHTML = products
       .map(
-        (p) => `
-        <button type="button" class="pill-btn ${p.id === state.heroProductId ? "active" : ""}" data-product-id="${escapeHtml(p.id)}">
+        (p) => {
+          const active = p.id === state.heroProductId;
+          return `
+        <button type="button" class="pill-btn ${active ? "active" : ""}" data-product-id="${escapeHtml(p.id)}" role="tab" aria-selected="${active ? "true" : "false"}">
           ${escapeHtml(p.shortName)}
         </button>
-      `
+      `;
+        }
       )
       .join("");
 
@@ -832,6 +863,7 @@
         kpiEl.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;"><div class="kpi-label">近 ${state.heroDays} 天統計</div><div class="kpi-value num">—</div><div class="kpi-sub">此區間暫無有效報價（架上 ${liveCount} 筆販售中）</div></div>`;
       }
       if (chartEl) {
+        cleanupChartDismissFor(chartEl);
         chartEl.innerHTML = `<div class="empty-state">尚無歷史行情資料</div>`;
       }
       return;
@@ -942,18 +974,22 @@
     });
 
     bar.innerHTML = CATEGORIES.map(
-      (cat) => `
-      <button type="button" class="cat-btn ${state.category === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">
+      (cat) => {
+        const active = state.category === cat;
+        return `
+      <button type="button" class="cat-btn ${active ? "active" : ""}" data-cat="${escapeHtml(cat)}" role="tab" aria-selected="${active ? "true" : "false"}">
         <span>${escapeHtml(cat)}</span>
         <span class="cat-count">${counts[cat] || 0}</span>
       </button>
-    `
+    `;
+      }
     ).join("");
 
     bar.querySelectorAll(".cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.category = btn.dataset.cat;
         state.page = 1;
+        syncPageUrl();
         renderCategories();
         renderListings();
       });
@@ -1002,6 +1038,32 @@
     return `<span class="status-badge status-sold">● 已售出</span>`;
   }
 
+  function resetAllFilters() {
+    state.search = "";
+    state.category = "全部";
+    state.source = "all";
+    state.region = "all";
+    state.onlyAvailable = true;
+    state.onlyBelowAvg = false;
+    state.sort = "newest";
+    state.page = 1;
+    syncPageUrl();
+
+    const searchInput = document.getElementById("search-input");
+    if (searchInput) searchInput.value = "";
+    const availChk = document.getElementById("filter-available");
+    if (availChk) availChk.checked = true;
+    const belowChk = document.getElementById("filter-below-avg");
+    if (belowChk) belowChk.checked = false;
+    const sortSel = document.getElementById("sort-select");
+    if (sortSel) sortSel.value = "newest";
+    syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === "all");
+
+    populateRegionSelect();
+    renderCategories();
+    renderListings();
+  }
+
   function renderListings() {
     const container = document.getElementById("listings-container");
     const listHeader = document.getElementById("list-header");
@@ -1019,15 +1081,23 @@
         <div class="empty-state">
           <strong>找不到符合條件的上架商品</strong>
           <p>試著清除搜尋關鍵字、切換品牌分類，或取消「只看販售中／低於均價」篩選。</p>
+          <button type="button" id="ticket-empty-reset-btn" class="empty-reset-btn">重設全部篩選</button>
         </div>
       `;
+      document.getElementById("ticket-empty-reset-btn")?.addEventListener("click", resetAllFilters);
       if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
       return;
     }
 
     const totalPages = Math.max(1, Math.ceil(items.length / state.pageSize));
-    if (state.page < 1) state.page = 1;
-    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) {
+      state.page = 1;
+      syncPageUrl();
+    }
+    if (state.page > totalPages) {
+      state.page = totalPages;
+      syncPageUrl();
+    }
     const visibleItems = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
     if (loadMoreWrap) {
       // 與二手/贈送頁一致的分頁排版：上一頁 + 頁碼跳轉輸入 + 下一頁
@@ -1041,21 +1111,41 @@
           `<span class="num">/ ${totalPages} 頁</span></label>` +
           `<button type="button" class="page-btn page-next" data-page="${state.page + 1}" ${state.page >= totalPages ? "disabled" : ""}>下一頁</button></nav>`;
         const goToPage = (pg) => {
-          if (!Number.isFinite(pg) || pg < 1 || pg > totalPages || pg === state.page) return;
+          if (!Number.isFinite(pg) || pg < 1 || pg > totalPages || pg === state.page) return false;
           state.page = pg;
-          const url = new URL(window.location.href);
-          if (pg > 1) url.searchParams.set("page", String(pg)); else url.searchParams.delete("page");
-          window.history.replaceState(null, "", url);
+          syncPageUrl();
           renderListings();
           document.querySelector(".inventory-column")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          return true;
         };
         loadMoreWrap.querySelectorAll("[data-page]").forEach((b) => {
           b.addEventListener("click", () => { if (!b.disabled) goToPage(Number(b.dataset.page)); });
         });
         const jumpInput = document.getElementById("ticket-page-jump-input");
         if (jumpInput) {
-          jumpInput.addEventListener("keydown", (e) => { if (e.key === "Enter") goToPage(Number.parseInt(jumpInput.value, 10)); });
-          jumpInput.addEventListener("blur", () => goToPage(Number.parseInt(jumpInput.value, 10)));
+          let committed = false;
+          const commitJump = () => {
+            if (committed) return;
+            const parsed = Number.parseInt(String(jumpInput.value || "").trim(), 10);
+            if (!Number.isFinite(parsed)) {
+              jumpInput.value = String(state.page);
+              return;
+            }
+            const clamped = Math.min(totalPages, Math.max(1, parsed));
+            jumpInput.value = String(clamped);
+            if (clamped === state.page) return;
+            committed = true;
+            goToPage(clamped);
+          };
+          jumpInput.addEventListener("focus", () => jumpInput.select());
+          jumpInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitJump();
+              jumpInput.blur();
+            }
+          });
+          jumpInput.addEventListener("blur", commitJump);
         }
       }
     }
@@ -1165,9 +1255,9 @@
 
           <div class="col-actions">
             <button type="button" class="btn-chart" data-open-item="${escapeHtml(item.id)}" title="${
-        item.standardProductId ? "查看最高/平均/最低價格曲線與比價" : "查看貼文詳情"
+        isEligibleForTrend(item) ? "查看最高/平均/最低價格曲線與比價" : "查看貼文詳情"
       }">
-              ${item.standardProductId ? "📈 行情" : "📄 詳情"}
+              ${isEligibleForTrend(item) ? "📈 行情" : "📄 詳情"}
             </button>
             ${
               rowPttUrl
@@ -1185,7 +1275,7 @@
       btn.addEventListener("click", () => {
         const item = LISTINGS.find((x) => x.id === btn.dataset.openItem);
         if (!item) return;
-        if (item.standardProductId) {
+        if (isEligibleForTrend(item)) {
           openProductModal(item.standardProductId, 14);
         } else {
           openPostModal(item.postId, item.id);
@@ -1206,10 +1296,18 @@
     const marketEl = document.getElementById("sidebar-market-list");
     const allStdIds = Object.keys(STANDARD_PRODUCTS);
     const featuredItems = allStdIds
-      .map((id) => ({ id, stats: computeProductStats(id, 7) }))
+      .map((id) => ({
+        id,
+        stats: computeProductStats(id, 7) || computeProductStats(id, 30),
+      }))
       .filter((x) => x.stats)
-      .sort((a, b) => b.stats.liveOffers.length - a.stats.liveOffers.length || b.stats.totalSamples - a.stats.totalSamples)
-      .slice(0, 6);
+      .sort(
+        (a, b) =>
+          b.stats.liveOffers.length - a.stats.liveOffers.length ||
+          b.stats.totalSamples - a.stats.totalSamples ||
+          a.id.localeCompare(b.id)
+      )
+      .slice(0, 10);
 
     marketEl.innerHTML =
       featuredItems.length > 0
@@ -1217,18 +1315,21 @@
             .map(({ stats }) => {
               const p = stats.product;
               return `
-                <button type="button" class="market-mini-item" data-modal-product="${escapeHtml(p.id)}">
-                  <div>
-                    <span class="market-mini-name">${escapeHtml(p.shortName)}</span>
-                    <span class="market-mini-sub">架上 ${stats.liveOffers.length} 筆販售中</span>
-                  </div>
-                  <div class="market-mini-prices">
-                    <span class="market-mini-avg num">均 ${escapeHtml(formatProductPrice(p, stats.avg))}</span>
-                    <span class="market-mini-range num">${escapeHtml(
-                      formatProductPrice(p, stats.min)
-                    )} ～ ${escapeHtml(formatProductPrice(p, stats.max))}</span>
-                  </div>
-                </button>
+                <div class="market-mini-item market-mini-card">
+                  <button type="button" class="market-mini-main" data-modal-product="${escapeHtml(p.id)}">
+                    <div>
+                      <span class="market-mini-name">${escapeHtml(p.shortName)}</span>
+                      <span class="market-mini-sub">架上 ${stats.liveOffers.length} 筆販售中</span>
+                    </div>
+                    <div class="market-mini-prices">
+                      <span class="market-mini-avg num">均 ${escapeHtml(formatProductPrice(p, stats.avg))}</span>
+                      <span class="market-mini-range num">${escapeHtml(
+                        formatProductPrice(p, stats.min)
+                      )} ～ ${escapeHtml(formatProductPrice(p, stats.max))}</span>
+                    </div>
+                  </button>
+                  <a class="market-mini-pdp-link" href="p/${escapeHtml(encodeURIComponent(p.id))}.html">行情頁 ↗</a>
+                </div>
               `;
             })
             .join("")
@@ -1282,6 +1383,7 @@
     if (modalEl.classList.contains("hidden")) {
       lastFocusedElement = document.activeElement;
       modalEl.classList.remove("hidden");
+      document.documentElement.classList.add("modal-open");
       document.body.classList.add("modal-open");
       modalCloseBtn.focus();
     }
@@ -1291,6 +1393,7 @@
     const modalChartEl = document.getElementById("modal-chart-container");
     if (modalChartEl) cleanupChartDismissFor(modalChartEl);
     modalEl.classList.add("hidden");
+    document.documentElement.classList.remove("modal-open");
     document.body.classList.remove("modal-open");
     state.modalProductId = null;
     if (lastFocusedElement && typeof lastFocusedElement.focus === "function" && document.contains(lastFocusedElement)) {
@@ -1303,9 +1406,7 @@
     state.modalDays = days;
     const stats = computeProductStats(productId, days);
 
-    modalBody.querySelectorAll("#modal-range-selector .seg-btn").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.days) === days);
-    });
+    syncSegGroupActive("#modal-range-selector .seg-btn", (btn) => Number(btn.dataset.days) === days);
 
     const kpiEl = document.getElementById("modal-kpi-grid");
     const chartEl = document.getElementById("modal-chart-container");
@@ -1314,7 +1415,10 @@
         const liveCount = getLiveOffersForProduct(productId).length;
         kpiEl.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;"><div class="kpi-label">近 ${days} 天統計</div><div class="kpi-value num">—</div><div class="kpi-sub">此區間暫無有效報價（架上 ${liveCount} 筆販售中）</div></div>`;
       }
-      if (chartEl) chartEl.innerHTML = `<div class="empty-state">尚無歷史行情資料</div>`;
+      if (chartEl) {
+        cleanupChartDismissFor(chartEl);
+        chartEl.innerHTML = `<div class="empty-state">尚無歷史行情資料</div>`;
+      }
       return;
     }
 
@@ -1408,9 +1512,9 @@
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <a class="btn-chart" href="p/${escapeHtml(encodeURIComponent(product.id))}.html">獨立行情頁 ↗</a>
           <div class="segmented-control" id="modal-range-selector">
-            <button type="button" class="seg-btn ${days === 7 ? "active" : ""}" data-days="7">近 7 天</button>
-            <button type="button" class="seg-btn ${days === 14 ? "active" : ""}" data-days="14">近 14 天</button>
-            <button type="button" class="seg-btn ${days === 30 ? "active" : ""}" data-days="30">近 30 天</button>
+            <button type="button" class="seg-btn ${days === 7 ? "active" : ""}" data-days="7" aria-pressed="${days === 7 ? "true" : "false"}">近 7 天</button>
+            <button type="button" class="seg-btn ${days === 14 ? "active" : ""}" data-days="14" aria-pressed="${days === 14 ? "true" : "false"}">近 14 天</button>
+            <button type="button" class="seg-btn ${days === 30 ? "active" : ""}" data-days="30" aria-pressed="${days === 30 ? "true" : "false"}">近 30 天</button>
           </div>
         </div>
       </div>
@@ -1559,6 +1663,8 @@
       moon.classList.toggle("hidden", theme === "dark");
       sun.classList.toggle("hidden", theme !== "dark");
     }
+    const toggleBtn = document.getElementById("theme-toggle");
+    if (toggleBtn) toggleBtn.setAttribute("aria-pressed", String(theme === "dark"));
   }
 
   function applyTheme(theme) {
@@ -1632,11 +1738,16 @@
   // ---------- 初始化事件綁定 ----------
 
   async function init() {
-    const loadedRemote = await tryLoadRemoteJson();
-    const hasLoadedData =
-      loadedRemote || LISTINGS.length > 0 || Object.keys(STANDARD_PRODUCTS).length > 0;
+    // 同步 head 腳本已套用的深淺主題圖示並立即綁定靜態互動事件（避免被網路載入阻塞）
+    const currentTheme = document.documentElement.getAttribute("data-theme") || "light";
+    syncThemeIcons(currentTheme);
 
-    // 支援 URL 參數深層連結：?product=<id>&q=<關鍵字>&brand=<品牌>&page=<N>
+    document.getElementById("theme-toggle")?.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      applyTheme(cur === "dark" ? "light" : "dark");
+    });
+
+    // 先解析不依賴遠端商品字典的 URL 參數
     const urlParams = new URLSearchParams(window.location.search);
     const paramProduct = urlParams.get("product");
     const paramQuery = urlParams.get("q");
@@ -1644,22 +1755,16 @@
     const paramSource = urlParams.get("source");
     const paramRegion = urlParams.get("region");
     const paramPage = urlParams.get("page");
-    if (paramProduct && STANDARD_PRODUCTS[paramProduct]) {
-      state.heroProductId = paramProduct;
-    } else if (!state.heroProductId) {
-      state.heroProductId = pickDefaultHeroProductId();
-    }
     if (paramBrand && CATEGORIES.includes(paramBrand)) {
       state.category = paramBrand;
     }
     if (paramSource && ["all", "ecoupon", "local"].includes(paramSource)) {
       state.source = paramSource;
-      document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.source === paramSource);
-      });
+      syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === paramSource);
     }
     if (paramRegion && paramRegion.trim()) {
-      state.region = paramRegion.trim();
+      const r = paramRegion.trim();
+      state.region = state.source === "ecoupon" && r !== "all" && r !== "online" ? "all" : r;
     }
     if (paramQuery) {
       state.search = paramQuery.trim();
@@ -1671,32 +1776,18 @@
       }
     }
 
-    if (hasLoadedData) {
-      const availableCount = LISTINGS.filter((x) => x.status === "available").length;
-      document.getElementById("header-stock-count").textContent = availableCount;
-      document.getElementById("header-sync-time").textContent = LAST_SYNC_TEXT;
-    }
-
-    // 同步 head 腳本已套用的深淺主題圖示
-    const currentTheme = document.documentElement.getAttribute("data-theme") || "light";
-    syncThemeIcons(currentTheme);
-
-    document.getElementById("theme-toggle").addEventListener("click", () => {
-      const cur = document.documentElement.getAttribute("data-theme");
-      applyTheme(cur === "dark" ? "light" : "dark");
-    });
-
     // 搜尋輸入與 "/" 快速聚焦（200ms Debounce 確保 INP <= 200ms）
     const searchInput = document.getElementById("search-input");
-    if (state.search) {
+    if (searchInput && state.search) {
       searchInput.value = state.search;
     }
     let searchTimer = null;
-    searchInput.addEventListener("input", (e) => {
+    searchInput?.addEventListener("input", (e) => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         state.search = e.target.value;
         state.page = 1;
+        syncPageUrl();
         renderCategories();
         renderListings();
       }, 200);
@@ -1705,6 +1796,8 @@
     document.addEventListener("keydown", (e) => {
       if (
         e.key === "/" &&
+        modalEl.classList.contains("hidden") &&
+        searchInput &&
         document.activeElement !== searchInput &&
         !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
       ) {
@@ -1714,9 +1807,10 @@
     });
 
     // 篩選開關
-    document.getElementById("filter-available").addEventListener("change", (e) => {
+    document.getElementById("filter-available")?.addEventListener("change", (e) => {
       state.onlyAvailable = e.target.checked;
       state.page = 1;
+      syncPageUrl();
       populateRegionSelect();
       renderCategories();
       renderListings();
@@ -1724,10 +1818,16 @@
 
     document.querySelectorAll("#source-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#source-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.source = btn.dataset.source || "all";
+        const nextSource = btn.dataset.source || "all";
+        syncSegGroupActive("#source-switcher .seg-btn", (b) => b === btn);
+        state.source = nextSource;
+        if (nextSource === "ecoupon" && state.region !== "all" && state.region !== "online") {
+          state.region = "all";
+          const regionSel = document.getElementById("region-select");
+          if (regionSel) regionSel.value = "all";
+        }
         state.page = 1;
+        syncPageUrl();
         renderCategories();
         renderListings();
       });
@@ -1736,30 +1836,31 @@
     document.getElementById("region-select")?.addEventListener("change", (e) => {
       state.region = e.target.value || "all";
       state.page = 1;
+      syncPageUrl();
       renderCategories();
       renderListings();
     });
 
-    document.getElementById("filter-below-avg").addEventListener("change", (e) => {
+    document.getElementById("filter-below-avg")?.addEventListener("change", (e) => {
       state.onlyBelowAvg = e.target.checked;
       state.page = 1;
+      syncPageUrl();
       renderCategories();
       renderListings();
     });
 
     // 排序
-    document.getElementById("sort-select").addEventListener("change", (e) => {
+    document.getElementById("sort-select")?.addEventListener("change", (e) => {
       state.sort = e.target.value;
       state.page = 1;
+      syncPageUrl();
       renderListings();
     });
-
 
     // 列表 / 卡片切換
     document.querySelectorAll(".view-switcher .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".view-switcher .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        syncSegGroupActive(".view-switcher .seg-btn", (b) => b === btn);
         state.view = btn.dataset.view;
         renderListings();
       });
@@ -1777,8 +1878,7 @@
     // 頂部價格曲線時間區間切換
     document.querySelectorAll("#hero-range-selector .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll("#hero-range-selector .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
+        syncSegGroupActive("#hero-range-selector .seg-btn", (b) => b === btn);
         state.heroDays = Number(btn.dataset.days);
         renderHeroTrend();
       });
@@ -1787,10 +1887,11 @@
     // 收合 / 展開頂部曲線面板
     const toggleHeroBtn = document.getElementById("toggle-hero-chart");
     const heroBody = document.getElementById("hero-chart-body");
-    toggleHeroBtn.addEventListener("click", () => {
+    toggleHeroBtn?.addEventListener("click", () => {
       state.heroCollapsed = !state.heroCollapsed;
-      heroBody.classList.toggle("collapsed", state.heroCollapsed);
+      heroBody?.classList.toggle("collapsed", state.heroCollapsed);
       toggleHeroBtn.textContent = state.heroCollapsed ? "展開圖表 ▼" : "收合圖表 ▲";
+      toggleHeroBtn.setAttribute("aria-expanded", String(!state.heroCollapsed));
       if (!state.heroCollapsed) {
         renderPriceChart(
           document.getElementById("hero-chart-container"),
@@ -1801,8 +1902,8 @@
     });
 
     // Modal 關閉事件
-    modalCloseBtn.addEventListener("click", closeModal);
-    modalEl.addEventListener("click", (e) => {
+    modalCloseBtn?.addEventListener("click", closeModal);
+    modalEl?.addEventListener("click", (e) => {
       if (e.target === modalEl) closeModal();
     });
     document.addEventListener("keydown", (e) => {
@@ -1818,24 +1919,12 @@
       });
     }
 
-    if (hasLoadedData) {
-      renderBoardStatusBanner();
-      renderHeroTrend();
-      populateRegionSelect();
-      renderCategories();
-      renderListings();
-      renderSidebar();
-    } else {
-      populateRegionSelect();
-      renderCategories();
-    }
-
     // 視窗寬度調整（含切換手機/桌面預覽）時自動重繪圖表，保持 1:1 比例清晰
     let resizeTimer = null;
     window.addEventListener("resize", () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (!state.heroCollapsed) {
+        if (!state.heroCollapsed && Object.keys(STANDARD_PRODUCTS).length > 0) {
           renderPriceChart(
             document.getElementById("hero-chart-container"),
             state.heroProductId,
@@ -1850,6 +1939,31 @@
         }
       }, 150);
     });
+
+    const loadedRemote = await tryLoadRemoteJson();
+    const hasLoadedData =
+      loadedRemote || LISTINGS.length > 0 || Object.keys(STANDARD_PRODUCTS).length > 0;
+
+    if (paramProduct && STANDARD_PRODUCTS[paramProduct]) {
+      state.heroProductId = paramProduct;
+    } else if (!state.heroProductId || !STANDARD_PRODUCTS[state.heroProductId]) {
+      state.heroProductId = pickDefaultHeroProductId();
+    }
+
+    if (hasLoadedData) {
+      const availableCount = LISTINGS.filter((x) => x.status === "available").length;
+      document.getElementById("header-stock-count").textContent = availableCount;
+      document.getElementById("header-sync-time").textContent = LAST_SYNC_TEXT;
+      renderBoardStatusBanner();
+      renderHeroTrend();
+      populateRegionSelect();
+      renderCategories();
+      renderListings();
+      renderSidebar();
+    } else {
+      populateRegionSelect();
+      renderCategories();
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);
