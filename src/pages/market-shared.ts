@@ -758,9 +758,10 @@ export function renderStaticItemCard(
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
   const pttUrl = safeHttpUrl(post.pttUrl);
-  const validImg = Array.isArray(item.images)
-    ? item.images.map((u) => safeHttpUrl(u)).find((u): u is string => Boolean(u)) || null
-    : null;
+  const validImages = Array.isArray(item.images)
+    ? Array.from(new Set(item.images.map((u) => safeHttpUrl(u)).filter((u): u is string => Boolean(u))))
+    : [];
+  const validImg = validImages[0] || null;
   const isPinned = item.sourceType === "pinned_push";
   const placeholderInner =
     `<span class="placeholder-emoji" aria-hidden="true">${isPinned ? "📌" : "📦"}</span>` +
@@ -773,31 +774,12 @@ export function renderStaticItemCard(
   const isHighPriority = index < 3;
   const fgLoadingAttr = isHighPriority ? `fetchpriority="high"` : `loading="lazy"`;
   const bgLoadingAttr = isHighPriority ? "" : ` loading="lazy"`;
-  const mediaHtml = validImg
-    ? `<div class="card-media">` +
-      `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
-      `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>` +
-      `</div>`
-    : `<div class="card-media"><div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div></div>`;
-  const footerLinkHtml = pttUrl
-    ? `<a class="card-ptt-link origin-pill-link num" href="${escapeHtml(
-        pttUrl
-      )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
-    : `<span class="ptt-link is-disabled">站內信查詢</span>`;
   const isOnline = item.deliveryMode === "online";
   const isShippingOnly = item.deliveryMode === "shipping_only";
   const isShipping =
     !isOnline &&
     (isShippingOnly || item.deliveryMode === "meetup_shipping" || Boolean(item.shipping));
-  const spots = formatMeetupSpots((item.meetupSpots || []).slice(0, 2), "、");
-  const mrts =
-    isOnline || isShippingOnly
-      ? ""
-      : (item.mrtStations || [])
-          .slice(0, 2)
-          .map((m) => `🚆 ${escapeHtml(formatTransitLabel(m))}`)
-          .join(" ");
+  const spots = formatMeetupSpots((item.meetupSpots || []).slice(0, 2), "／");
   const priceText = formatPriceDisplay(item);
   const validCities = Array.isArray(item.cities)
     ? item.cities.filter((c) => c && c !== "全國")
@@ -808,41 +790,52 @@ export function renderStaticItemCard(
     : isOnline || isShippingOnly || isShipping
     ? "全台"
     : "";
-  const sourceBadge = cityShort
-    ? `<span class="source-tag">${escapeHtml(cityShort)}</span>`
+  const statusRibbonHtml =
+    item.status === "pending"
+      ? `<span class="status-ribbon status-pending">洽談中</span>`
+      : item.status === "closed"
+      ? `<span class="status-ribbon status-closed">已贈出／售出</span>`
+      : "";
+  const swapOverlayHtml =
+    item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : "";
+  const photoCountHtml =
+    validImages.length > 0
+      ? `<span class="photo-count-badge num">📷 ${validImages.length}</span>`
+      : "";
+  const cityOverlayHtml = cityShort
+    ? `<span class="board-tag-overlay">${escapeHtml(cityShort)}</span>`
     : "";
-  const intentBadge =
-    item.intent === "sell"
-      ? ""
-      : `<span class="intent-badge ${intentInfo.cls}">${intentInfo.label}</span>`;
+  const mediaInnerHtml = validImg
+    ? `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
+      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var bc=p.querySelector('.photo-count-badge');if(bc)bc.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
+      `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`
+    : `<div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`;
+  const mediaHtml = `<div class="card-media">${mediaInnerHtml}${cityOverlayHtml}${swapOverlayHtml}${statusRibbonHtml}${photoCountHtml}</div>`;
+
+  const footerLinkHtml = pttUrl
+    ? `<a class="card-ptt-link origin-text-link origin-pill-link num" href="${escapeHtml(
+        pttUrl
+      )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
+    : `<span class="ptt-link is-disabled">站內信查詢</span>`;
   const conditionText = String(item.condition || "").trim();
   const conditionChip = conditionText
-    ? `<span class="condition-chip">${escapeHtml(conditionText)}</span>`
+    ? `<span class="condition-chip card-condition-chip">${escapeHtml(conditionText)}</span>`
     : "";
 
-  let meetupBoxHtml: string;
-  if (isOnline) {
-    meetupBoxHtml =
-      `<div class="meetup-box">` +
-      `<div class="meetup-line"><strong>線上轉贈（無須面交）</strong></div>` +
-      `</div>`;
-  } else if (isShippingOnly) {
-    meetupBoxHtml =
-      `<div class="meetup-box">` +
-      `<div class="meetup-line"><strong>僅寄送／店到店（無須面交）</strong></div>` +
-      `</div>`;
-  } else {
-    const placeDistricts =
-      Array.isArray(item.districts) && item.districts.length > 0
-        ? item.districts
-        : validCities.map((c) => CITY_SHORT[c] || c);
-    const placeLine = formatDistrictAndSpots(placeDistricts, spots, " · ");
-    meetupBoxHtml =
-      `<div class="meetup-box">` +
-      `<div class="meetup-line"><strong>${escapeHtml(placeLine)}</strong></div>` +
-      `${mrts ? `<div class="meetup-mrt">${mrts}</div>` : ""}` +
-      `</div>`;
-  }
+  const placeDistricts =
+    Array.isArray(item.districts) && item.districts.length > 0
+      ? item.districts
+      : validCities.map((c) => CITY_SHORT[c] || c);
+  const firstMrt =
+    !isOnline && !isShippingOnly && Array.isArray(item.mrtStations) && item.mrtStations.length > 0
+      ? formatTransitLabel(item.mrtStations[0])
+      : "";
+  const primaryPlaceText = isOnline
+    ? "線上轉贈（無須面交）"
+    : isShippingOnly
+    ? "僅寄送／店到店（無須面交）"
+    : firstMrt || formatDistrictAndSpots(placeDistricts, spots, " · ");
+  const placePrefix = isOnline ? "🌐 " : isShippingOnly ? "📦 " : "📍 ";
 
   const priceCls =
     item.intent === "free"
@@ -852,11 +845,14 @@ export function renderStaticItemCard(
       : hasNumericPrice(item)
       ? ""
       : " is-muted";
+  const constraintHtml = item.pickupConstraints
+    ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
+    : "";
   const authorCollapsePill =
     authorOtherCount > 0
-      ? `<div class="card-meta-pills"><span class="bundle-btn author-bundle-btn"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
+      ? `<span class="bundle-btn author-bundle-btn"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
           groupScopeLabel
-        )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></span></div>`
+        )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></span>`
       : "";
   const favBtnHtml = `<button type="button" class="fav-icon-btn fav-pill-btn" data-fav-toggle="${escapeHtml(
     item.id
@@ -867,21 +863,26 @@ export function renderStaticItemCard(
         item.author
       )}">@${escapeHtml(item.author)}</span>`
     : "";
+  const closedCls = item.status === "closed" ? " is-closed" : "";
   return (
-    `<article class="item-card ssg-card">` +
+    `<article class="item-card ssg-card${closedCls}">` +
     `${mediaHtml}` +
-    `<div class="card-body">` +
-    `<div class="card-top-row">` +
-    `${intentBadge}` +
-    `${sourceBadge}` +
-    `<span class="cat-badge">${escapeHtml(item.category || "生活雜物")}</span>` +
-    `</div>` +
-    `<div class="card-title">${escapeHtml(item.title)}</div>` +
-    `${meetupBoxHtml}` +
-    `${authorCollapsePill}` +
+    `<div class="card-content">` +
+    `<div class="card-title card-title-heading">${escapeHtml(item.title)}</div>` +
     `<div class="card-price-row">` +
+    `<strong class="price-text card-price num${priceCls}">${escapeHtml(priceText)}</strong>` +
     `${conditionChip}` +
-    `<strong class="card-price num${priceCls}">${escapeHtml(priceText)}</strong>` +
+    `</div>` +
+    `<div class="card-meta-pills">` +
+    `${
+      primaryPlaceText
+        ? `<span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(
+            primaryPlaceText
+          )}">${placePrefix}${escapeHtml(primaryPlaceText)}</span>`
+        : ""
+    }` +
+    `${constraintHtml}` +
+    `${authorCollapsePill}` +
     `</div>` +
     `<div class="card-footer-row card-footer">` +
     `<div class="author-meta">` +
@@ -1007,8 +1008,6 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
           <span class="filter-pill-caret" aria-hidden="true">▾</span>
         </button>
 
-        <span class="filter-bar-sep" aria-hidden="true"></span>
-
         <button
           type="button"
           id="shipping-filter-btn"
@@ -1026,8 +1025,6 @@ export function renderMarketFilterBar(opts: MarketFilterBarOptions): string {
           aria-pressed="false"
         >${escapeHtml(onlineLabel)}</button>`
         }
-
-        <span class="filter-bar-sep" aria-hidden="true"></span>
 
         <button
           type="button"

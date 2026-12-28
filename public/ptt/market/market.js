@@ -1966,7 +1966,7 @@
         : siblingCount > 0
         ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
             item.postId
-          )}">同篇還有 ${siblingCount} 件 ▸</button>`
+          )}"><span>同篇還有 ${siblingCount} 件</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
         : "";
     const authorNorm = normalizeAuthorId(item.author);
     const authorIdHtml = authorNorm
@@ -1981,8 +1981,8 @@
         ${item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : ""}
         ${renderStatusRibbon(item.status)}
         ${
-          hasImg && validImages.length > 1
-            ? `<span class="photo-count-badge num">${validImages.length}</span>`
+          hasImg && validImages.length > 0
+            ? `<span class="photo-count-badge num">📷 ${validImages.length}</span>`
             : ""
         }
       </div>`;
@@ -1996,44 +1996,47 @@
         ? formatTransitLabel(item.mrtStations[0])
         : spotsCompact || districtAlt
     ).trim();
+    const placePrefix = isOnlineItem(item) ? "🌐 " : isShippingOnlyItem(item) ? "📦 " : "📍 ";
 
     return `
       <article class="item-card ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${escapeHtml(item.id)}">
         ${mediaHtml}
-        <div class="card-title card-title-heading">
-          <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
-            ${escapeHtml(item.title)}
-          </button>
-        </div>
-        <div class="card-price-row">
-          <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
-          ${
-            conditionText
-              ? `<span class="condition-chip card-condition-chip">${escapeHtml(conditionText)}</span>`
-              : ""
-          }
-        </div>
-        <div class="card-meta-pills">
-          ${
-            primaryPlace
-              ? `<span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(primaryPlace)}">${escapeHtml(primaryPlace)}</span>`
-              : ""
-          }
-          ${
-            item.pickupConstraints
-              ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
-              : ""
-          }
-          ${expandBtnHtml}
-        </div>
-        <div class="card-footer">
-          <div class="author-meta">
-            <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
-            ${authorIdHtml}
+        <div class="card-content">
+          <div class="card-title card-title-heading">
+            <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
+              ${escapeHtml(item.title)}
+            </button>
           </div>
-          <div class="card-actions">
-            ${renderFavToggleBtnHtml(item.id)}
-            ${originLinkHtml}
+          <div class="card-price-row">
+            <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+            ${
+              conditionText
+                ? `<span class="condition-chip card-condition-chip">${escapeHtml(conditionText)}</span>`
+                : ""
+            }
+          </div>
+          <div class="card-meta-pills">
+            ${
+              primaryPlace
+                ? `<span class="meta-pill-neutral card-meetup-line" title="${escapeHtml(primaryPlace)}">${placePrefix}${escapeHtml(primaryPlace)}</span>`
+                : ""
+            }
+            ${
+              item.pickupConstraints
+                ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
+                : ""
+            }
+            ${expandBtnHtml}
+          </div>
+          <div class="card-footer">
+            <div class="author-meta">
+              <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
+              ${authorIdHtml}
+            </div>
+            <div class="card-actions">
+              ${renderFavToggleBtnHtml(item.id)}
+              ${originLinkHtml}
+            </div>
           </div>
         </div>
       </article>
@@ -2045,104 +2048,83 @@
       post,
       intentMeta,
       siblingCount,
+      isPinned,
       cityLabel,
       conditionText,
       priceDisplay,
       priceClass,
-      validImages,
-      hasImg,
       districtAlt,
     } = getItemRenderMeta(item);
 
-    const mediaContent = hasImg
-      ? buildCardMediaImagesHtml(validImages[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
-      : buildPlaceholderHtml(item);
     const pttUrl = safeHttpUrl(post && post.pttUrl);
     const originLinkHtml = pttUrl
       ? `<a class="origin-text-link origin-pill-link num" href="${escapeHtml(
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
-    const expandBtnHtml =
+    const expandLinkHtml =
       isAuthorCollapseEffective() && authorOtherCount > 0
-        ? `<button type="button" class="bundle-btn author-bundle-btn is-list-bundle" data-open-author="${escapeHtml(
+        ? `<button type="button" class="list-bundle-link" data-open-author="${escapeHtml(
             item.author
-          )}"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
-            groupScopeLabel
-          )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
+          )}">此賣家還有 ${authorOtherCount} 件（${escapeHtml(groupScopeLabel)}）▸</button>`
         : siblingCount > 0
-        ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
+        ? `<button type="button" class="list-bundle-link" data-open-post="${escapeHtml(
             item.postId
           )}">同篇還有 ${siblingCount} 件 ▸</button>`
         : "";
     const authorNorm = normalizeAuthorId(item.author);
     const authorListHtml = authorNorm
-      ? `<span class="author-name author-meta-id mono" title="賣家 ID：${escapeHtml(
+      ? `<span class="author-meta-id mono" title="賣家 ID：${escapeHtml(
           item.author
         )}">@${escapeHtml(item.author)}</span>`
       : "";
+    const nonMeetupLabel = getNonMeetupLabel(item);
+    const spotsCompact = formatMeetupSpots(item.meetupSpots || [], "／");
+    const primaryPlace = String(
+      nonMeetupLabel
+        ? nonMeetupLabel
+        : item.mrtStations && item.mrtStations.length > 0
+        ? formatTransitLabel(item.mrtStations[0])
+        : spotsCompact || districtAlt
+    ).trim();
+    const placePrefix = isOnlineItem(item) ? "🌐 " : isShippingOnlyItem(item) ? "📦 " : "📍 ";
 
     return `
-      <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${escapeHtml(item.id)}">
-        <div class="card-media" data-open-item="${escapeHtml(item.id)}">
-          ${mediaContent}
-          ${
-            hasImg && validImages.length > 1
-              ? `<span class="photo-count-badge num">${validImages.length}</span>`
-              : ""
-          }
-        </div>
-
-        <div class="card-body">
+      <article class="item-card list-row ${item.status === "closed" ? "is-closed" : ""}" data-card-item="${escapeHtml(item.id)}">
+        <div class="list-row-main">
           <div class="list-top-meta">
-            <div class="list-top-badges">
-              ${
-                item.intent === "sell"
-                  ? ""
-                  : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
-              }
-              ${
-                cityLabel
-                  ? `<span class="source-badge">${escapeHtml(cityLabel)}</span>`
-                  : ""
-              }
-              ${
-                item.status === "closed"
-                  ? `<span class="list-status-pill is-closed">已結束</span>`
-                  : item.status === "pending"
-                  ? `<span class="list-status-pill is-pending">洽中</span>`
-                  : ""
-              }
-              ${expandBtnHtml}
-            </div>
-          </div>
-
-          <div class="card-title card-title-heading">
-            <button type="button" class="item-title-btn" data-open-item="${escapeHtml(item.id)}">
+            ${cityLabel ? `<span class="source-badge">${escapeHtml(cityLabel)}</span>` : ""}
+            ${conditionText ? `<span class="condition-chip">${escapeHtml(conditionText)}</span>` : ""}
+            ${
+              item.intent === "sell"
+                ? ""
+                : `<span class="intent-badge ${intentMeta.cls}">${intentMeta.label}</span>`
+            }
+            ${isPinned ? `<span class="pinned-mini-badge">📌 置底</span>` : ""}
+            ${
+              item.status === "closed"
+                ? `<span class="list-status-pill is-closed">已結束</span>`
+                : item.status === "pending"
+                ? `<span class="list-status-pill is-pending">洽談中</span>`
+                : ""
+            }
+            <button type="button" class="item-title-btn list-title-btn" data-open-item="${escapeHtml(item.id)}">
               ${escapeHtml(item.title)}
             </button>
           </div>
-
-          ${renderMeetupBox(item)}
-
-          <div class="list-price-bar">
-            ${
-              conditionText
-                ? `<span class="condition-chip">${escapeHtml(conditionText)}</span>`
-                : ""
-            }
-            <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+          <div class="list-sub-meta">
+            ${primaryPlace ? `<span class="list-place">${placePrefix}${escapeHtml(primaryPlace)}</span>` : ""}
+            ${authorListHtml}
+            <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
+            ${expandLinkHtml}
           </div>
+        </div>
 
-          <div class="card-footer">
-            <div class="author-meta">
-              ${authorListHtml}
-              <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
-            </div>
-            <div class="card-actions">
-              ${renderFavToggleBtnHtml(item.id)}
-              ${originLinkHtml}
-            </div>
+        <div class="list-row-side">
+          <span class="price-text num ${priceClass}">${escapeHtml(priceDisplay)}</span>
+          <div class="list-row-actions">
+            ${renderFavToggleBtnHtml(item.id)}
+            ${originLinkHtml}
           </div>
         </div>
       </article>
@@ -3104,24 +3086,40 @@
     const modalImages = Array.isArray(item.images)
       ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
       : [];
-    const galleryHtml =
-      modalImages.length > 0
-        ? `<div class="modal-gallery">${modalImages
-            .map(
-              (url, idx) =>
-                `<a class="modal-gallery-link" data-gallery-url="${escapeHtml(url)}" href="${escapeHtml(
-                  url
-                )}" target="_blank" rel="nofollow noopener noreferrer" title="點擊放大檢視圖片（${
-                  idx + 1
-                } / ${modalImages.length}）">` +
-                `<img class="card-media-bg" src="${escapeHtml(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
-                `<img class="card-media-fg" src="${escapeHtml(url)}" alt="${escapeHtml(
-                  item.title
-                )} 實拍照片 ${idx + 1}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
-                `</a>`
-            )
-            .join("")}</div>`
-        : "";
+    const hasModalImages = modalImages.length > 0;
+    const mediaColHtml = hasModalImages
+      ? `<div class="detail-media-col" id="detail-media-col">` +
+        `<a class="detail-main-photo modal-gallery-link" id="detail-main-photo" data-gallery-idx="0" href="${escapeHtml(
+          modalImages[0]
+        )}" target="_blank" rel="nofollow noopener noreferrer" title="點擊放大檢視圖片（1 / ${
+          modalImages.length
+        }）">` +
+        `<img class="card-media-bg" id="detail-main-bg" src="${escapeHtml(
+          modalImages[0]
+        )}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" />` +
+        `<img class="card-media-fg" id="detail-main-fg" src="${escapeHtml(
+          modalImages[0]
+        )}" alt="${escapeHtml(item.title)} 實拍照片 1" decoding="async" referrerpolicy="no-referrer" />` +
+        `<span class="detail-photo-hint num" id="detail-photo-hint">🔍 1 / ${modalImages.length}</span>` +
+        `</a>` +
+        (modalImages.length > 1
+          ? `<div class="detail-thumb-strip" id="detail-thumb-strip" role="tablist" aria-label="預覽縮圖">` +
+            modalImages
+              .map(
+                (url, idx) =>
+                  `<button type="button" class="detail-thumb-btn ${
+                    idx === 0 ? "is-active" : ""
+                  }" data-thumb-idx="${idx}" role="tab" aria-selected="${
+                    idx === 0 ? "true" : "false"
+                  }" aria-label="預覽第 ${idx + 1} 張照片">` +
+                  `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
+                  `</button>`
+              )
+              .join("") +
+            `</div>`
+          : "") +
+        `</div>`
+      : "";
 
     const pinnedBoxHtml = isPinned
       ? `
@@ -3254,42 +3252,85 @@
         ? ""
         : "is-muted";
 
+    const itemConditionText = String(item.condition || "").trim();
+    const deliveryPillHtml = isOnline
+      ? `<span class="detail-ship-pill">🌐 線上轉贈</span>`
+      : isPhysicalShippingItem(item)
+      ? `<span class="detail-ship-pill">📦 可寄送</span>`
+      : "";
+    const detailTimeText = String(item.meetupTime || "").trim();
+    const showDetailTime =
+      Boolean(detailTimeText) &&
+      detailTimeText !== "站內信相約" &&
+      detailTimeText !== "線上轉贈" &&
+      detailTimeText !== "寄送／店到店";
+    const constraintText = String(item.pickupConstraints || "").trim();
+    const modalLocationValue = (() => {
+      if (isOnline) {
+        return `線上轉贈（無須面交）${boardLabel ? ` · 刊登於 ${boardLabel}` : ""}`;
+      }
+      if (isShippingOnly) {
+        return `僅寄送／店到店（無須面交）${boardLabel ? ` · 刊登於 ${boardLabel}` : ""}`;
+      }
+      const mrtText =
+        item.mrtStations && item.mrtStations.length > 0
+          ? `（近 ${item.mrtStations.map(formatTransitLabel).join("、")}）`
+          : "";
+      const modalSpots = formatMeetupSpots(item.meetupSpots || [], " ／ ");
+      const modalDistricts =
+        Array.isArray(item.districts) && item.districts.length > 0
+          ? item.districts
+          : getItemCities(item).map((c) => CITY_SHORT[c] || c);
+      return `${formatDistrictAndSpots(modalDistricts, modalSpots, "｜")}${mrtText}`;
+    })();
+    const modalItemCity = getItemCities(item)[0] || "";
+    const modalBoardSub = itemBoards.length > 0 ? `${itemBoards.join(" / ")} 板` : "";
+    modalEyebrow.textContent = [
+      isPinned ? "📌 置底集中串" : item.category,
+      modalBoardSub,
+      modalItemCity ? CITY_SHORT[modalItemCity] || modalItemCity : "",
+      item.postedAt,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
     modalBody.innerHTML = `
-      ${galleryHtml}
-      ${pinnedBoxHtml}
+      <div class="detail-hero-grid ${hasModalImages ? "has-media" : ""}" id="detail-hero-grid">
+        ${mediaColHtml}
+        <div class="detail-info-col">
+          <div class="detail-price-row">
+            <strong class="detail-price-lg num ${itemPriceCls}">${escapeHtml(formatPriceDisplay(item))}</strong>
+            ${itemConditionText ? `<span class="detail-meta-pill">${escapeHtml(itemConditionText)}</span>` : ""}
+            ${deliveryPillHtml}
+          </div>
 
-      <div class="modal-info-grid">
-        <div>
-          <span class="label">價格／交換條件</span>
-          <strong class="price-text num ${itemPriceCls}" style="font-size:17px;">${escapeHtml(formatPriceDisplay(item))}</strong>
-        </div>
-        <div>
-          <span class="label">物品狀況</span>
-          <strong>${escapeHtml(String(item.condition || "").trim() || "未標明")}</strong>
-        </div>
-        <div style="grid-column: 1 / -1;">
-          <span class="label">${escapeHtml(deliveryRowLabel)}</span>
-          <strong>${escapeHtml(deliveryRowValue)}</strong>
-        </div>
-        <div>
-          <span class="label">${escapeHtml(timeRowLabel)}</span>
-          <strong>${escapeHtml(timeRowValue)}</strong>
-        </div>
-        <div>
-          <span class="label">刊登日期</span>
-          <strong class="num">${escapeHtml(item.postedAt)}</strong>
+          <div class="detail-info-list">
+            <div class="detail-info-row">
+              <strong>${isOnline || isShippingOnly ? "交易方式：" : "面交地點："}</strong>
+              <span>${escapeHtml(modalLocationValue)}</span>
+            </div>
+            ${
+              showDetailTime
+                ? `<div class="detail-info-row"><strong>可面交時段：</strong><span>${escapeHtml(detailTimeText)}</span></div>`
+                : ""
+            }
+            ${
+              constraintText
+                ? `<div class="detail-info-row detail-info-warn"><strong>注意事項：</strong><span>${escapeHtml(constraintText)}</span></div>`
+                : ""
+            }
+            ${
+              String(item.summary || "").trim()
+                ? `<p class="detail-summary">${escapeHtml(item.summary)}</p>`
+                : ""
+            }
+          </div>
+
+          ${pinnedBoxHtml}
+          ${renderCrossBoardLinks(post)}
+          ${sellerActionCardHtml}
         </div>
       </div>
-
-      <div>
-        <div class="modal-section-title modal-section-title--tight">物件說明摘要</div>
-        <p style="margin:0; font-size:13.5px; color:var(--text-secondary);">${escapeHtml(item.summary)}</p>
-        ${renderCrossBoardLinks(post)}
-      </div>
-
-      ${sellerActionCardHtml}
-
-      ${siblingsHtml}
 
       <div class="modal-footer-bar modal-footer-bar--split">
         <button type="button" class="fav-icon-btn fav-modal-btn ${
@@ -3303,41 +3344,115 @@
           safeHttpUrl(post && post.pttUrl)
             ? `<a class="btn-primary-link" href="${escapeHtml(
                 safeHttpUrl(post && post.pttUrl)
-              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 原文（站內信聯繫）↗</a>`
+              )}" target="_blank" rel="nofollow noopener noreferrer">開啟 PTT 原文（站內信聯繫）↗</a>`
             : `<span class="ptt-link is-disabled">站內信查詢</span>`
         }
       </div>
+
+      ${siblingsHtml}
     `;
 
-    modalBody.querySelectorAll(".modal-gallery a.modal-gallery-link").forEach((link) => {
-      link.addEventListener("click", (e) => {
+    // 雙欄左圖切換與燈箱連動
+    let activeGalleryUrls = modalImages.slice();
+    let activeGalleryIdx = 0;
+    const heroGridEl = document.getElementById("detail-hero-grid");
+    const mediaColEl = document.getElementById("detail-media-col");
+    const mainPhotoLink = document.getElementById("detail-main-photo");
+    const mainBgImg = document.getElementById("detail-main-bg");
+    const mainFgImg = document.getElementById("detail-main-fg");
+    const photoHintEl = document.getElementById("detail-photo-hint");
+    const thumbStripEl = document.getElementById("detail-thumb-strip");
+
+    const syncMainPhotoView = (nextIdx) => {
+      if (!mainPhotoLink || !mainFgImg || activeGalleryUrls.length === 0) return;
+      const clamped = Math.min(activeGalleryUrls.length - 1, Math.max(0, nextIdx));
+      activeGalleryIdx = clamped;
+      const nextUrl = activeGalleryUrls[clamped];
+      mainPhotoLink.href = nextUrl;
+      mainPhotoLink.dataset.galleryIdx = String(clamped);
+      mainPhotoLink.title = `點擊放大檢視圖片（${clamped + 1} / ${activeGalleryUrls.length}）`;
+      if (mainBgImg) {
+        mainBgImg.style.visibility = "";
+        mainBgImg.src = nextUrl;
+      }
+      mainFgImg.src = nextUrl;
+      mainFgImg.alt = `${item.title} 實拍照片 ${clamped + 1}`;
+      if (photoHintEl) {
+        photoHintEl.textContent = `🔍 ${clamped + 1} / ${activeGalleryUrls.length}`;
+      }
+      if (thumbStripEl) {
+        thumbStripEl.querySelectorAll(".detail-thumb-btn").forEach((btn) => {
+          const btnIdx = Number(btn.dataset.thumbIdx);
+          const isAct = btnIdx === clamped;
+          btn.classList.toggle("is-active", isAct);
+          btn.setAttribute("aria-selected", String(isAct));
+        });
+      }
+    };
+
+    const removeBrokenModalImage = (brokenUrl) => {
+      activeGalleryUrls = activeGalleryUrls.filter((u) => u !== brokenUrl);
+      if (activeGalleryUrls.length === 0) {
+        mediaColEl?.remove();
+        heroGridEl?.classList.remove("has-media");
+        return;
+      }
+      if (thumbStripEl) {
+        thumbStripEl.innerHTML =
+          activeGalleryUrls.length > 1
+            ? activeGalleryUrls
+                .map(
+                  (url, idx) =>
+                    `<button type="button" class="detail-thumb-btn ${
+                      idx === 0 ? "is-active" : ""
+                    }" data-thumb-idx="${idx}" role="tab" aria-selected="${
+                      idx === 0 ? "true" : "false"
+                    }" aria-label="預覽第 ${idx + 1} 張照片">` +
+                    `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
+                    `</button>`
+                )
+                .join("")
+            : "";
+        if (activeGalleryUrls.length <= 1) thumbStripEl.remove();
+      }
+      syncMainPhotoView(0);
+    };
+
+    if (mainBgImg) {
+      mainBgImg.onerror = () => {
+        mainBgImg.style.visibility = "hidden";
+      };
+    }
+    if (mainFgImg) {
+      mainFgImg.onerror = () => {
+        const failedUrl = activeGalleryUrls[activeGalleryIdx];
+        if (failedUrl) removeBrokenModalImage(failedUrl);
+      };
+    }
+    if (mainPhotoLink) {
+      mainPhotoLink.addEventListener("click", (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
-        const gallery = modalBody.querySelector(".modal-gallery");
-        const links = gallery ? Array.from(gallery.querySelectorAll("a.modal-gallery-link")) : [];
-        const urls = links.map((a) => a.dataset.galleryUrl).filter(Boolean);
-        if (urls.length === 0) return;
-        const startIdx = Math.max(0, links.indexOf(link));
-        openLightbox(urls, startIdx, item.title, link);
+        if (activeGalleryUrls.length === 0) return;
+        openLightbox(activeGalleryUrls, activeGalleryIdx, item.title, mainPhotoLink);
       });
-    });
-
-    modalBody.querySelectorAll(".modal-gallery img.card-media-bg").forEach((bg) => {
-      bg.onerror = () => {
-        bg.style.visibility = "hidden";
-      };
-    });
-
-    modalBody.querySelectorAll(".modal-gallery img.card-media-fg").forEach((img) => {
-      img.onerror = () => {
-        img.onerror = null;
-        const gallery = img.closest(".modal-gallery");
-        img.closest("a.modal-gallery-link")?.remove();
-        if (gallery && gallery.children.length === 0) {
-          gallery.remove();
-        }
-      };
-    });
+    }
+    if (thumbStripEl) {
+      thumbStripEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".detail-thumb-btn");
+        if (!btn) return;
+        const idx = Number(btn.dataset.thumbIdx);
+        if (Number.isFinite(idx)) syncMainPhotoView(idx);
+      });
+      thumbStripEl.querySelectorAll("img").forEach((img) => {
+        img.onerror = () => {
+          const btn = img.closest(".detail-thumb-btn");
+          const idx = btn ? Number(btn.dataset.thumbIdx) : -1;
+          const badUrl = activeGalleryUrls[idx];
+          if (badUrl) removeBrokenModalImage(badUrl);
+        };
+      });
+    }
 
     const copyBtn = document.getElementById("copy-author-btn");
     if (copyBtn) {
@@ -4689,9 +4804,9 @@
 
     parseInitialUrlParams(searchInput);
 
-    // 手機版預設列表模式，桌機預設卡片模式
+    // 桌機與手機預設皆為卡片模式（與 SSR 輸出一致，消除手機首屏翻版 CLS）
     if (!userChoseView) {
-      state.view = window.innerWidth <= 768 ? "list" : "card";
+      state.view = "card";
       syncSegGroupActive(".view-switcher .seg-btn", (b) => b.dataset.view === state.view);
     }
 
