@@ -206,6 +206,9 @@
 
   let lastAuthorGroups = new Map();
   let currentFavModalScope = "all";
+  let isFavDrawerOpen = false;
+  let favDrawerCloseTimer = null;
+  let favDrawerReturnFocusEl = null;
 
   const DEFAULT_REGION_GROUPS = [
     { id: "north-core", label: "北北基", cities: [{ city: "台北市", short: "台北" }, { city: "新北市", short: "新北" }, { city: "基隆市", short: "基隆" }] },
@@ -943,6 +946,33 @@
     );
   }
 
+  function isNumericPrice(item) {
+    if (!item) return false;
+    if (typeof item.price === "number" && Number.isFinite(item.price) && item.price > 0) {
+      return true;
+    }
+    return /\d/.test(String(item.priceDisplay ?? ""));
+  }
+
+  function computeGroupScopeLabel(groupItems) {
+    const uniqueBoards = new Set();
+    const uniquePosts = new Set();
+    for (const it of groupItems || []) {
+      if (it && it.postId) uniquePosts.add(it.postId);
+      if (it && Array.isArray(it.boards) && it.boards.length > 0) {
+        for (const b of it.boards) {
+          if (b) uniqueBoards.add(b);
+        }
+      } else if (it && it.postId) {
+        const boardPrefix = String(it.postId).split("-")[0];
+        if (boardPrefix) uniqueBoards.add(boardPrefix);
+      }
+    }
+    if (uniqueBoards.size > 1) return `跨 ${uniqueBoards.size} 板`;
+    if (uniquePosts.size > 1) return `${uniquePosts.size} 篇`;
+    return "同篇";
+  }
+
   function collapseItemsByAuthor(items) {
     const entries = [];
     const groupsByAuthor = new Map();
@@ -950,11 +980,11 @@
     for (const item of items) {
       const norm = normalizeAuthorId(item.author);
       if (!norm) {
-        entries.push({ item, otherCount: 0, authorNorm: "" });
+        entries.push({ item, otherCount: 0, authorNorm: "", groupScopeLabel: "同篇" });
         continue;
       }
       if (!repByAuthor.has(norm)) {
-        const entry = { item, otherCount: 0, authorNorm: norm };
+        const entry = { item, otherCount: 0, authorNorm: norm, groupScopeLabel: "同篇" };
         repByAuthor.set(norm, entry);
         groupsByAuthor.set(norm, [item]);
         entries.push(entry);
@@ -962,6 +992,9 @@
         groupsByAuthor.get(norm).push(item);
         repByAuthor.get(norm).otherCount += 1;
       }
+    }
+    for (const [norm, entry] of repByAuthor.entries()) {
+      entry.groupScopeLabel = computeGroupScopeLabel(groupsByAuthor.get(norm) || []);
     }
     return { entries, groupsByAuthor };
   }
@@ -1117,6 +1150,10 @@
 
   function syncFavoritesHeaderBadge() {
     const badge = document.getElementById("favorites-count-badge");
+    const openBtn = document.getElementById("favorites-open-btn");
+    if (openBtn) {
+      openBtn.classList.toggle("has-favorites", favorites.length > 0);
+    }
     if (!badge) return;
     badge.textContent = String(favorites.length);
     badge.classList.toggle("hidden", favorites.length === 0);
@@ -1131,7 +1168,13 @@
       btn.setAttribute("aria-label", faved ? "取消收藏" : "加入收藏");
       btn.title = faved ? "取消收藏" : "加入收藏";
       if (btn.classList.contains("fav-modal-btn")) {
-        btn.textContent = faved ? "★ 已收藏" : "☆ 加入收藏";
+        btn.textContent = faved ? "★ 已加入收藏" : "⭐ 加入收藏";
+      } else if (btn.classList.contains("fav-pill-btn")) {
+        const starEl = btn.querySelector(".fav-btn-star");
+        const labelEl = btn.querySelector(".fav-btn-label");
+        if (starEl) starEl.textContent = faved ? "★" : "☆";
+        if (labelEl) labelEl.textContent = faved ? "已收藏" : "收藏";
+        if (!starEl && !labelEl) btn.textContent = faved ? "★" : "☆";
       } else {
         btn.textContent = faved ? "★" : "☆";
       }
@@ -1189,13 +1232,22 @@
     return removed;
   }
 
-  function renderFavToggleBtnHtml(itemId, extraCls = "") {
+  function renderFavToggleBtnHtml(itemId, extraCls = "", { compact = false } = {}) {
     const faved = isItemFavorited(itemId, PAGE_CFG.scope);
-    return `<button type="button" class="fav-icon-btn ${faved ? "is-favorited" : ""} ${extraCls}" data-fav-toggle="${escapeHtml(
+    if (compact) {
+      return `<button type="button" class="fav-icon-btn ${faved ? "is-favorited" : ""} ${extraCls}" data-fav-toggle="${escapeHtml(
+        itemId
+      )}" aria-pressed="${faved ? "true" : "false"}" aria-label="${
+        faved ? "取消收藏" : "加入收藏"
+      }" title="${faved ? "取消收藏" : "加入收藏"}">${faved ? "★" : "☆"}</button>`;
+    }
+    return `<button type="button" class="fav-icon-btn fav-pill-btn ${faved ? "is-favorited" : ""} ${extraCls}" data-fav-toggle="${escapeHtml(
       itemId
     )}" aria-pressed="${faved ? "true" : "false"}" aria-label="${
       faved ? "取消收藏" : "加入收藏"
-    }" title="${faved ? "取消收藏" : "加入收藏"}">${faved ? "★" : "☆"}</button>`;
+    }" title="${faved ? "取消收藏" : "加入收藏"}"><span class="fav-btn-star" aria-hidden="true">${
+      faved ? "★" : "☆"
+    }</span><span class="fav-btn-label">${faved ? "已收藏" : "收藏"}</span></button>`;
   }
 
   // ---------- 渲染篩選器與面板 ----------
@@ -1838,7 +1890,13 @@
     const sourceText = isPinned ? `[置底串]` : `[${boardShort}]`;
     const priceDisplay = formatPriceDisplay(item);
     const priceClass =
-      item.intent === "free" ? "is-free" : item.intent === "swap" ? "is-swap" : "";
+      item.intent === "free"
+        ? "is-free"
+        : item.intent === "swap"
+        ? "is-swap"
+        : isNumericPrice(item)
+        ? ""
+        : "is-muted";
     const validImages = Array.isArray(item.images)
       ? Array.from(new Set(item.images.map(safeHttpUrl).filter(Boolean)))
       : [];
@@ -1876,7 +1934,7 @@
     );
   }
 
-  function renderCardItem(item, index, authorOtherCount = 0) {
+  function renderCardItem(item, index, authorOtherCount = 0, groupScopeLabel = "同篇") {
     const {
       post,
       siblingCount,
@@ -1894,7 +1952,7 @@
       : buildPlaceholderHtml(item);
     const pttUrl = safeHttpUrl(post && post.pttUrl);
     const originLinkHtml = pttUrl
-      ? `<a class="origin-text-link num" href="${escapeHtml(
+      ? `<a class="origin-text-link origin-pill-link num" href="${escapeHtml(
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
@@ -1902,12 +1960,20 @@
       isAuthorCollapseEffective() && authorOtherCount > 0
         ? `<button type="button" class="bundle-btn author-bundle-btn" data-open-author="${escapeHtml(
             item.author
-          )}">此賣家還有 ${authorOtherCount} 件 ▸</button>`
+          )}"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
+            groupScopeLabel
+          )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
         : siblingCount > 0
         ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
             item.postId
           )}">同篇還有 ${siblingCount} 件 ▸</button>`
         : "";
+    const authorNorm = normalizeAuthorId(item.author);
+    const authorIdHtml = authorNorm
+      ? `<span class="author-meta-id mono" title="賣家 ID：${escapeHtml(
+          item.author
+        )}">@${escapeHtml(item.author)}</span>`
+      : "";
 
     const mediaHtml = `<div class="card-media" data-open-item="${escapeHtml(item.id)}">
         ${mediaContent}
@@ -1962,7 +2028,8 @@
         </div>
         <div class="card-footer">
           <div class="author-meta">
-            <span class="num">${escapeHtml(item.postedShort)}</span>
+            <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
+            ${authorIdHtml}
           </div>
           <div class="card-actions">
             ${renderFavToggleBtnHtml(item.id)}
@@ -1973,7 +2040,7 @@
     `;
   }
 
-  function renderListItem(item, index, authorOtherCount = 0) {
+  function renderListItem(item, index, authorOtherCount = 0, groupScopeLabel = "同篇") {
     const {
       post,
       intentMeta,
@@ -1992,20 +2059,28 @@
       : buildPlaceholderHtml(item);
     const pttUrl = safeHttpUrl(post && post.pttUrl);
     const originLinkHtml = pttUrl
-      ? `<a class="origin-text-link num" href="${escapeHtml(
+      ? `<a class="origin-text-link origin-pill-link num" href="${escapeHtml(
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
     const expandBtnHtml =
       isAuthorCollapseEffective() && authorOtherCount > 0
-        ? `<button type="button" class="bundle-btn author-bundle-btn" data-open-author="${escapeHtml(
+        ? `<button type="button" class="bundle-btn author-bundle-btn is-list-bundle" data-open-author="${escapeHtml(
             item.author
-          )}">此賣家還有 ${authorOtherCount} 件 ▸</button>`
+          )}"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
+            groupScopeLabel
+          )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
         : siblingCount > 0
         ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
             item.postId
           )}">同篇還有 ${siblingCount} 件 ▸</button>`
         : "";
+    const authorNorm = normalizeAuthorId(item.author);
+    const authorListHtml = authorNorm
+      ? `<span class="author-name author-meta-id mono" title="賣家 ID：${escapeHtml(
+          item.author
+        )}">@${escapeHtml(item.author)}</span>`
+      : "";
 
     return `
       <article class="item-card ${item.status === "closed" ? "is-closed" : ""} ${hasImg ? "" : "no-image"}" data-card-item="${escapeHtml(item.id)}">
@@ -2061,8 +2136,8 @@
 
           <div class="card-footer">
             <div class="author-meta">
-              <span class="author-name">${escapeHtml(item.author)}</span>
-              <span class="num">${escapeHtml(item.postedShort)}</span>
+              ${authorListHtml}
+              <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
             </div>
             <div class="card-actions">
               ${renderFavToggleBtnHtml(item.id)}
@@ -2156,6 +2231,7 @@
   function renderItems() {
     const container = document.getElementById("items-container");
     const countEl = document.getElementById("result-count");
+    const collapsedBadgeEl = document.getElementById("collapsed-summary-badge");
     const resetBtn = document.getElementById("reset-filters-btn");
     const pausedHintEl = document.getElementById("collapse-paused-hint");
     const blockedHintEl = document.getElementById("blocked-hidden-hint");
@@ -2173,6 +2249,7 @@
         item,
         otherCount: 0,
         authorNorm: normalizeAuthorId(item.author),
+        groupScopeLabel: "同篇",
       }));
       lastAuthorGroups = new Map();
     }
@@ -2188,16 +2265,21 @@
     const collapsedHiddenCount = Math.max(0, allFiltered.length - displayEntries.length);
 
     if (displayEntries.length === 0) {
-      countEl.textContent = "顯示 0 件物件";
-    } else if (collapseActive && collapsedHiddenCount > 0) {
-      countEl.textContent =
-        totalPages > 1
-          ? `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${displayEntries.length} 筆（已摺疊 ${collapsedHiddenCount} 件）`
-          : `顯示 ${displayEntries.length} 筆（已摺疊 ${collapsedHiddenCount} 件）`;
+      countEl.textContent = "顯示 0 筆";
     } else if (totalPages > 1) {
-      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${allFiltered.length} 件`;
+      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${displayEntries.length} 筆`;
     } else {
-      countEl.textContent = `顯示 ${allFiltered.length} 件物件`;
+      countEl.textContent = `顯示 ${displayEntries.length} 筆`;
+    }
+
+    if (collapsedBadgeEl) {
+      if (collapseActive && collapsedHiddenCount > 0) {
+        collapsedBadgeEl.textContent = `已摺疊同賣家 ${collapsedHiddenCount} 件`;
+        collapsedBadgeEl.classList.remove("hidden");
+      } else {
+        collapsedBadgeEl.textContent = "";
+        collapsedBadgeEl.classList.add("hidden");
+      }
     }
 
     if (pausedHintEl) {
@@ -2210,7 +2292,7 @@
           ? ITEMS.filter((it) => isAuthorBlocked(it.author) && (!state.activeOnly || isItemActiveStatus(it))).length
           : 0;
       if (blockedHiddenCount > 0) {
-        blockedHintEl.textContent = `已隱藏 ${blockedHiddenCount} 件封鎖賣家物件`;
+        blockedHintEl.textContent = `已封鎖隱藏 ${blockedHiddenCount} 件`;
         blockedHintEl.classList.remove("hidden");
       } else {
         blockedHintEl.textContent = "";
@@ -2243,8 +2325,10 @@
 
     const isList = state.view === "list";
     container.innerHTML = pageEntries
-      .map(({ item, otherCount }, index) =>
-        isList ? renderListItem(item, index, otherCount) : renderCardItem(item, index, otherCount)
+      .map(({ item, otherCount, groupScopeLabel }, index) =>
+        isList
+          ? renderListItem(item, index, otherCount, groupScopeLabel)
+          : renderCardItem(item, index, otherCount, groupScopeLabel)
       )
       .join("");
 
@@ -2344,6 +2428,10 @@
     container.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (ITEMS_BY_ID.size === 0) {
+          showToast("資料載入中，請稍候再試");
+          return;
+        }
         const item = ITEMS_BY_ID.get(btn.dataset.favToggle);
         if (item) toggleFavoriteByItem(item);
       });
@@ -3057,23 +3145,35 @@
           <div class="modal-siblings">
             ${siblings
               .map((sib) => {
+                const sibCity = getItemCities(sib)
+                  .slice(0, 1)
+                  .map((c) => CITY_SHORT[c] || c)[0];
                 const sibMeta = [sib.condition, sib.category]
                   .map((v) => String(v || "").trim())
                   .filter(Boolean)
                   .join(" · ");
+                const sibPriceCls =
+                  sib.intent === "free"
+                    ? "is-free"
+                    : sib.intent === "swap"
+                    ? "is-swap"
+                    : isNumericPrice(sib)
+                    ? ""
+                    : "is-muted";
                 return `
-              <div class="sibling-row ${sib.id === item.id ? "is-current" : ""} ${
+              <div class="sibling-row is-subtle-row ${sib.id === item.id ? "is-current" : ""} ${
                   sib.status === "closed" ? "is-closed" : ""
                 }">
-                <div>
-                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="sibling-row-info">
+                  <div class="sibling-row-title-line">
+                    ${sibCity ? `<span class="sibling-city-tag">${escapeHtml(sibCity)}</span>` : ""}
                     ${renderSiblingStatusBadge(sib)}
                     <strong>${escapeHtml(sib.title)}</strong>
                   </div>
                   ${sibMeta ? `<div class="muted-small">${escapeHtml(sibMeta)}</div>` : ""}
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <strong class="num">${escapeHtml(formatPriceDisplay(sib))}</strong>
+                <div class="sibling-row-actions">
+                  <strong class="sibling-price num ${sibPriceCls}">${escapeHtml(formatPriceDisplay(sib))}</strong>
                   ${
                     sib.id === item.id
                       ? `<span class="mini-tag">目前檢視</span>`
@@ -3130,6 +3230,30 @@
       }`;
     }
 
+    const itemAuthorNorm = normalizeAuthorId(item.author);
+    const sellerActionCardHtml = itemAuthorNorm
+      ? `
+      <div class="seller-action-card">
+        <div class="seller-action-info">
+          <span class="seller-action-label">賣家 ID：</span>
+          <strong class="seller-action-id mono">${escapeHtml(item.author)}</strong>
+        </div>
+        <div class="seller-action-btns">
+          <button type="button" class="btn-copy btn-sm" id="copy-author-btn">📋 複製 ID</button>
+          <button type="button" class="btn-danger-soft btn-sm" id="block-author-btn">🚫 封鎖此賣家</button>
+        </div>
+      </div>`
+      : "";
+    const itemFaved = isItemFavorited(item.id, PAGE_CFG.scope);
+    const itemPriceCls =
+      item.intent === "free"
+        ? "is-free"
+        : item.intent === "swap"
+        ? "is-swap"
+        : isNumericPrice(item)
+        ? ""
+        : "is-muted";
+
     modalBody.innerHTML = `
       ${galleryHtml}
       ${pinnedBoxHtml}
@@ -3137,7 +3261,7 @@
       <div class="modal-info-grid">
         <div>
           <span class="label">價格／交換條件</span>
-          <strong class="num" style="font-size:16px;">${escapeHtml(formatPriceDisplay(item))}</strong>
+          <strong class="price-text num ${itemPriceCls}" style="font-size:17px;">${escapeHtml(formatPriceDisplay(item))}</strong>
         </div>
         <div>
           <span class="label">物品狀況</span>
@@ -3152,8 +3276,8 @@
           <strong>${escapeHtml(timeRowValue)}</strong>
         </div>
         <div>
-          <span class="label">賣家 PTT ID ／ 刊登日期</span>
-          <strong class="num">${escapeHtml(item.author)} · ${escapeHtml(item.postedAt)}</strong>
+          <span class="label">刊登日期</span>
+          <strong class="num">${escapeHtml(item.postedAt)}</strong>
         </div>
       </div>
 
@@ -3163,30 +3287,23 @@
         ${renderCrossBoardLinks(post)}
       </div>
 
+      ${sellerActionCardHtml}
+
       ${siblingsHtml}
 
-      <div class="modal-footer-bar">
-        <div class="modal-footer-actions-left">
-          <button type="button" class="btn-copy" id="copy-author-btn">📋 複製賣家 ID（${escapeHtml(
-            item.author
-          )}）</button>
-          ${renderFavToggleBtnHtml(item.id, "fav-modal-btn").replace(
-            />[★☆]</,
-            `>${isItemFavorited(item.id, PAGE_CFG.scope) ? "★ 已收藏" : "☆ 加入收藏"}<`
-          )}
-          ${
-            normalizeAuthorId(item.author)
-              ? `<button type="button" class="btn-danger-ghost" id="block-author-btn">🚫 封鎖此賣家</button>`
-              : ""
-          }
-        </div>
+      <div class="modal-footer-bar modal-footer-bar--split">
+        <button type="button" class="fav-icon-btn fav-modal-btn ${
+          itemFaved ? "is-favorited" : ""
+        }" data-fav-toggle="${escapeHtml(item.id)}" aria-pressed="${
+          itemFaved ? "true" : "false"
+        }" aria-label="${itemFaved ? "取消收藏" : "加入收藏"}" title="${
+          itemFaved ? "取消收藏" : "加入收藏"
+        }">${itemFaved ? "★ 已加入收藏" : "⭐ 加入收藏"}</button>
         ${
           safeHttpUrl(post && post.pttUrl)
             ? `<a class="btn-primary-link" href="${escapeHtml(
                 safeHttpUrl(post && post.pttUrl)
-              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT ${
-                isPinned ? "置底集中串原文" : "文章本人"
-              } ↗</a>`
+              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 原文（站內信聯繫）↗</a>`
             : `<span class="ptt-link is-disabled">站內信查詢</span>`
         }
       </div>
@@ -3265,47 +3382,53 @@
     });
     const authorDisplay = (authorItems[0] && authorItems[0].author) || String(authorRaw || norm);
 
-    modalEyebrow.textContent = `賣家全部物件（目前篩選共 ${authorItems.length} 件）`;
-    modalTitle.textContent = authorDisplay;
+    modalEyebrow.textContent = "同賣家物件彙整";
+    modalTitle.innerHTML = `<span class="mono">@${escapeHtml(
+      authorDisplay
+    )}</span><span class="author-count-pill num">共 ${authorItems.length} 件符合條件</span>`;
 
     const rowsHtml =
       authorItems.length > 0
         ? authorItems
             .map((it) => {
-              const thumbUrl =
-                Array.isArray(it.images) ? it.images.map(safeHttpUrl).find(Boolean) || "" : "";
-              const thumbHtml = thumbUrl
-                ? `<img class="author-item-thumb" src="${escapeHtml(
-                    thumbUrl
-                  )}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
-                : `<span class="author-item-thumb is-placeholder" aria-hidden="true">${escapeHtml(
-                    CATEGORY_EMOJI[it.category] || "📦"
-                  )}</span>`;
-              const citiesLabel = getItemCities(it)
-                .map((c) => CITY_SHORT[c] || c)
-                .join("／");
-              const metaText = [citiesLabel, it.condition, it.postedShort]
-                .map((v) => String(v || "").trim())
-                .filter(Boolean)
-                .join(" · ");
+              const cityLabel = getItemCities(it)
+                .slice(0, 1)
+                .map((c) => CITY_SHORT[c] || c)[0];
+              const nonMeetup = getNonMeetupLabel(it);
+              const meetupText = nonMeetup
+                ? nonMeetup
+                : it.mrtStations && it.mrtStations.length > 0
+                ? formatTransitLabel(it.mrtStations[0])
+                : formatMeetupSpots((it.meetupSpots || []).slice(0, 1), "／");
+              const conditionText = String(it.condition || "").trim();
+              const priceCls =
+                it.intent === "free"
+                  ? "is-free"
+                  : it.intent === "swap"
+                  ? "is-swap"
+                  : isNumericPrice(it)
+                  ? ""
+                  : "is-muted";
               return `
-                <div class="sibling-row author-item-row ${it.status === "closed" ? "is-closed" : ""}">
-                  ${thumbHtml}
-                  <div class="author-item-body">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <div class="author-divider-row ${it.status === "closed" ? "is-closed" : ""}">
+                  <div class="author-divider-main">
+                    <div class="author-divider-title-line">
+                      ${cityLabel ? `<span class="sibling-city-tag">${escapeHtml(cityLabel)}</span>` : ""}
                       ${renderSiblingStatusBadge(it)}
                       <button type="button" class="fav-title-btn" data-jump-item="${escapeHtml(
                         it.id
                       )}">${escapeHtml(it.title)}</button>
                     </div>
-                    ${metaText ? `<div class="muted-small">${escapeHtml(metaText)}</div>` : ""}
+                    <div class="author-divider-meta">
+                      ${conditionText ? `<span>${escapeHtml(conditionText)}</span>` : ""}
+                      ${meetupText ? `<span>📍 ${escapeHtml(meetupText)}</span>` : ""}
+                    </div>
                   </div>
-                  <div class="author-item-actions">
-                    <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
-                    ${renderFavToggleBtnHtml(it.id)}
-                    <button type="button" class="btn-detail" data-jump-item="${escapeHtml(
-                      it.id
-                    )}">看詳情</button>
+                  <div class="author-divider-side">
+                    <strong class="author-divider-price num ${priceCls}">${escapeHtml(
+                      formatPriceDisplay(it)
+                    )}</strong>
+                    ${renderFavToggleBtnHtml(it.id, "", { compact: true })}
                   </div>
                 </div>
               `;
@@ -3314,23 +3437,15 @@
         : `<div class="empty-state" style="padding:24px;">目前篩選條件下已無此賣家的物件。</div>`;
 
     modalBody.innerHTML = `
-      <div class="author-modal-actions">
-        <button type="button" class="btn-copy" id="author-modal-copy-btn">📋 複製賣家 ID</button>
-        <button type="button" class="btn-danger-ghost" id="author-modal-block-btn">🚫 封鎖此賣家</button>
+      <div class="seller-modal-banner">
+        <span class="seller-modal-banner-text">若不想再看到此賣家的所有刊登物件，可直接一鍵封鎖：</span>
+        <div class="seller-modal-banner-actions">
+          <button type="button" class="btn-copy btn-sm" id="author-modal-copy-btn">📋 複製 ID</button>
+          <button type="button" class="btn-danger-solid btn-sm" id="author-modal-block-btn">🚫 封鎖此賣家（隱藏全部 ${authorItems.length} 件）</button>
+        </div>
       </div>
-      <div class="modal-siblings">${rowsHtml}</div>
+      <div class="author-divider-list">${rowsHtml}</div>
     `;
-
-    modalBody.querySelectorAll("img.author-item-thumb").forEach((img) => {
-      img.onerror = () => {
-        img.onerror = null;
-        const ph = document.createElement("span");
-        ph.className = "author-item-thumb is-placeholder";
-        ph.setAttribute("aria-hidden", "true");
-        ph.textContent = "📦";
-        img.replaceWith(ph);
-      };
-    });
 
     document.getElementById("author-modal-copy-btn")?.addEventListener("click", () => {
       copyText(authorDisplay, "賣家 PTT ID");
@@ -3352,18 +3467,74 @@
     showModal();
   }
 
-  function openFavoritesModal(activeScope = currentFavModalScope || "all") {
+  function renderFavoritesDrawerContent(activeScope = currentFavModalScope || "all") {
     currentFavModalScope = ["all", "trade", "give", "swap"].includes(activeScope)
       ? activeScope
       : "all";
 
+    const countEl = document.getElementById("fav-drawer-count");
+    const tabsEl = document.getElementById("fav-drawer-tabs");
+    const summaryEl = document.getElementById("fav-drawer-summary");
+    const clearOfflineBtn = document.getElementById("fav-drawer-clear-offline");
+    const bodyEl = document.getElementById("favorites-drawer-body");
+    if (!bodyEl) return;
+
     const counts = { all: favorites.length, trade: 0, give: 0, swap: 0 };
-    let offlineInCurrentScopeCount = 0;
+    let onlineInScope = 0;
+    let offlineInScope = 0;
+    let otherScopeCount = 0;
+
     for (const fav of favorites) {
       if (counts[fav.scope] !== undefined) counts[fav.scope] += 1;
-      if (fav.scope === PAGE_CFG.scope && hasLoadedLiveData && !findLiveItemForFavorite(fav)) {
-        offlineInCurrentScopeCount += 1;
+      if (fav.scope === PAGE_CFG.scope) {
+        if (hasLoadedLiveData) {
+          if (findLiveItemForFavorite(fav)) onlineInScope += 1;
+          else offlineInScope += 1;
+        }
+      } else {
+        otherScopeCount += 1;
       }
+    }
+
+    if (countEl) countEl.textContent = String(favorites.length);
+
+    if (tabsEl) {
+      const tabs = [
+        { key: "all", label: "全部" },
+        { key: "trade", label: "二手交易" },
+        { key: "give", label: "免費贈送" },
+        { key: "swap", label: "以物易物" },
+      ];
+      tabsEl.innerHTML = tabs
+        .map(
+          (t) =>
+            `<button type="button" class="fav-scope-tab ${
+              currentFavModalScope === t.key ? "is-active" : ""
+            }" data-fav-scope="${t.key}" role="tab" aria-selected="${
+              currentFavModalScope === t.key ? "true" : "false"
+            }">${t.label} <span class="num">${counts[t.key]}</span></button>`
+        )
+        .join("");
+
+      tabsEl.querySelectorAll("[data-fav-scope]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          renderFavoritesDrawerContent(btn.dataset.favScope);
+        });
+      });
+    }
+
+    if (summaryEl) {
+      if (!hasLoadedLiveData) {
+        summaryEl.textContent = `本區同步中 · 共 ${favorites.length} 件`;
+      } else {
+        let text = `本區在線 ${onlineInScope} 件 · 已下架 ${offlineInScope} 件`;
+        if (otherScopeCount > 0) text += ` · 其他專區 ${otherScopeCount} 件`;
+        summaryEl.textContent = text;
+      }
+    }
+
+    if (clearOfflineBtn) {
+      clearOfflineBtn.classList.toggle("hidden", !(hasLoadedLiveData && offlineInScope > 0));
     }
 
     const filtered =
@@ -3371,177 +3542,203 @@
         ? favorites
         : favorites.filter((f) => f.scope === currentFavModalScope);
 
-    modalEyebrow.textContent = `跨專區收藏清單（共 ${favorites.length} / ${MAX_FAVORITES} 筆）`;
-    modalTitle.textContent = "我的收藏清單";
+    if (filtered.length === 0) {
+      bodyEl.innerHTML = `
+        <div class="fav-empty-state">
+          <div class="fav-empty-emoji" aria-hidden="true">⭐</div>
+          <div class="fav-empty-title">此分類目前沒有收藏項目</div>
+          <p class="fav-empty-desc">點擊物件旁的「☆ 收藏」，即可保存快照追蹤；物件下架後仍保留原文連結。</p>
+        </div>
+      `;
+      return;
+    }
 
-    const tabs = [
-      { key: "all", label: "全部" },
-      { key: "trade", label: "二手交易" },
-      { key: "give", label: "免費贈送" },
-      { key: "swap", label: "以物易物" },
-    ];
-    const tabsHtml = tabs
-      .map(
-        (t) =>
-          `<button type="button" class="fav-scope-tab ${
-            currentFavModalScope === t.key ? "is-active" : ""
-          }" data-fav-scope="${t.key}" role="tab" aria-selected="${
-            currentFavModalScope === t.key ? "true" : "false"
-          }">${t.label} <span class="num">${counts[t.key]}</span></button>`
-      )
+    bodyEl.innerHTML = filtered
+      .map((fav) => {
+        const isSameScope = fav.scope === PAGE_CFG.scope;
+        const liveItem = isSameScope ? findLiveItemForFavorite(fav) : null;
+        const isOffline = isSameScope && hasLoadedLiveData && !liveItem;
+        const scopeMeta = SCOPE_META[fav.scope] || { label: fav.scope, path: "/ptt/" };
+        const pttUrl = safeHttpUrl((liveItem && POSTS[liveItem.postId]?.pttUrl) || fav.pttUrl);
+        const displayPrice = liveItem ? formatPriceDisplay(liveItem) : fav.priceDisplay;
+        const citiesArr =
+          liveItem && getItemCities(liveItem).length > 0
+            ? getItemCities(liveItem)
+            : fav.cities || [];
+        const cityShort = citiesArr.length > 0 ? CITY_SHORT[citiesArr[0]] || citiesArr[0] : "";
+        const authorStr = (liveItem && liveItem.author) || fav.author || "";
+        const authorNorm = normalizeAuthorId(authorStr);
+        const blockedFlag = isAuthorBlocked(authorStr);
+
+        let statusBadgeHtml = "";
+        if (liveItem) {
+          if (liveItem.status === "closed") {
+            const closedLabel =
+              liveItem.intent === "free"
+                ? "已贈出"
+                : liveItem.intent === "swap"
+                ? "已換出"
+                : "已售出";
+            statusBadgeHtml = `<span class="fav-badge fav-badge-sold">${closedLabel}</span>`;
+          } else if (liveItem.status === "pending") {
+            statusBadgeHtml = `<span class="list-status-pill is-pending">洽談中</span>`;
+          } else {
+            statusBadgeHtml = `<span class="fav-badge fav-badge-live">線上同步中</span>`;
+          }
+        } else if (isOffline) {
+          statusBadgeHtml = `<span class="fav-badge fav-badge-offline">已下架（保留快照）</span>`;
+        } else {
+          statusBadgeHtml = `<span class="fav-badge fav-badge-scope">${escapeHtml(
+            scopeMeta.label
+          )}快照</span>`;
+        }
+
+        const blockedBadgeHtml = blockedFlag
+          ? `<span class="fav-badge fav-badge-blocked">已封鎖</span>`
+          : "";
+        const titleText = liveItem ? liveItem.title : fav.title;
+        const titleHtml = liveItem
+          ? `<button type="button" class="fav-title-btn fav-card-title" data-fav-open-live="${escapeHtml(
+              liveItem.id
+            )}">${escapeHtml(titleText)}</button>`
+          : `<div class="fav-title-text fav-card-title">${escapeHtml(titleText)}</div>`;
+
+        const priceCls = isOffline
+          ? "is-muted"
+          : liveItem
+          ? liveItem.intent === "free"
+            ? "is-free"
+            : liveItem.intent === "swap"
+            ? "is-swap"
+            : isNumericPrice(liveItem)
+            ? ""
+            : "is-muted"
+          : /\d/.test(String(displayPrice || ""))
+          ? ""
+          : "is-muted";
+
+        const scopeLinkHtml = !isSameScope
+          ? `<a class="fav-scope-link-text" href="${escapeHtml(scopeMeta.path)}">前往${escapeHtml(
+              scopeMeta.label
+            )}</a>`
+          : "";
+
+        return `
+          <article class="fav-card ${isOffline ? "is-offline" : ""}">
+            <div class="fav-card-top">
+              <div class="fav-row-badges">
+                ${cityShort ? `<span class="fav-city-tag">${escapeHtml(cityShort)}</span>` : ""}
+                ${statusBadgeHtml}
+                ${blockedBadgeHtml}
+              </div>
+              <button type="button" class="fav-card-remove" data-fav-remove-scope="${escapeHtml(
+                fav.scope
+              )}" data-fav-remove-id="${escapeHtml(fav.id)}" title="移除收藏" aria-label="移除收藏">✕</button>
+            </div>
+            ${titleHtml}
+            <div class="fav-card-foot">
+              <div class="fav-card-meta">
+                <strong class="fav-card-price num ${priceCls}">${escapeHtml(displayPrice)}</strong>
+                ${authorNorm ? `<span class="fav-card-author mono">@${escapeHtml(authorStr)}</span>` : ""}
+              </div>
+              <div class="fav-card-links">
+                ${scopeLinkHtml}
+                ${
+                  pttUrl
+                    ? `<a class="fav-origin-link num" href="${escapeHtml(
+                        pttUrl
+                      )}" target="_blank" rel="nofollow noopener noreferrer">PTT 原文 ↗</a>`
+                    : ""
+                }
+              </div>
+            </div>
+          </article>
+        `;
+      })
       .join("");
 
-    const listHtml =
-      filtered.length > 0
-        ? filtered
-            .map((fav) => {
-              const isSameScope = fav.scope === PAGE_CFG.scope;
-              const liveItem = isSameScope ? findLiveItemForFavorite(fav) : null;
-              const isOffline = isSameScope && hasLoadedLiveData && !liveItem;
-              const scopeMeta = SCOPE_META[fav.scope] || { label: fav.scope, path: "/ptt/" };
-              const thumbUrl = safeHttpUrl((liveItem && liveItem.images?.[0]) || fav.thumb);
-              const pttUrl = safeHttpUrl(
-                (liveItem && POSTS[liveItem.postId]?.pttUrl) || fav.pttUrl
-              );
-              const displayPrice = liveItem ? formatPriceDisplay(liveItem) : fav.priceDisplay;
-              const citiesArr =
-                liveItem && getItemCities(liveItem).length > 0
-                  ? getItemCities(liveItem)
-                  : fav.cities || [];
-              const citiesLabel = citiesArr.map((c) => CITY_SHORT[c] || c).join("／");
-              const authorStr = (liveItem && liveItem.author) || fav.author || "";
-              const blockedFlag = isAuthorBlocked(authorStr);
-
-              let statusBadgeHtml = "";
-              if (liveItem) {
-                if (liveItem.status === "closed") {
-                  const closedLabel =
-                    liveItem.intent === "free"
-                      ? "已贈出"
-                      : liveItem.intent === "swap"
-                      ? "已換出"
-                      : "已售出";
-                  statusBadgeHtml = `<span class="list-status-pill is-closed">${closedLabel}</span>`;
-                } else if (liveItem.status === "pending") {
-                  statusBadgeHtml = `<span class="list-status-pill is-pending">洽談中</span>`;
-                } else {
-                  statusBadgeHtml = `<span class="fav-badge fav-badge-live">在線</span>`;
-                }
-              } else if (isOffline) {
-                statusBadgeHtml = `<span class="fav-badge fav-badge-offline">已下架或不在最新清單（保留快照）</span>`;
-              } else {
-                statusBadgeHtml = `<span class="fav-badge fav-badge-scope">${escapeHtml(
-                  scopeMeta.label
-                )} · 其他專區快照</span>`;
-              }
-
-              const blockedBadgeHtml = blockedFlag
-                ? `<span class="fav-badge fav-badge-blocked">已封鎖此賣家</span>`
-                : "";
-              const titleHtml = liveItem
-                ? `<button type="button" class="fav-title-btn" data-fav-open-live="${escapeHtml(
-                    liveItem.id
-                  )}">${escapeHtml(liveItem.title)}</button>`
-                : `<div class="fav-title-text">${escapeHtml(fav.title)}</div>`;
-              const thumbHtml = thumbUrl
-                ? `<img class="fav-thumb" src="${escapeHtml(
-                    thumbUrl
-                  )}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`
-                : `<span class="fav-thumb is-placeholder" aria-hidden="true">★</span>`;
-              const metaParts = [citiesLabel, authorStr, fav.postedShort]
-                .map((v) => String(v || "").trim())
-                .filter(Boolean)
-                .join(" · ");
-
-              const scopeLinkHtml = !isSameScope
-                ? `<a class="btn-detail fav-scope-link" href="${escapeHtml(scopeMeta.path)}">前往${escapeHtml(
-                    scopeMeta.label
-                  )}</a>`
-                : "";
-
-              return `
-                <div class="fav-row ${isOffline ? "is-offline" : ""}">
-                  ${thumbHtml}
-                  <div class="fav-row-body">
-                    <div class="fav-row-badges">
-                      ${statusBadgeHtml}
-                      ${blockedBadgeHtml}
-                    </div>
-                    ${titleHtml}
-                    ${metaParts ? `<div class="muted-small">${escapeHtml(metaParts)}</div>` : ""}
-                    <div class="fav-row-foot">
-                      <strong class="num">${escapeHtml(displayPrice)}</strong>
-                      <div class="fav-row-actions">
-                        ${scopeLinkHtml}
-                        ${
-                          pttUrl
-                            ? `<a class="origin-text-link num" href="${escapeHtml(
-                                pttUrl
-                              )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
-                            : ""
-                        }
-                        <button type="button" class="btn-detail" data-fav-remove-scope="${escapeHtml(
-                          fav.scope
-                        )}" data-fav-remove-id="${escapeHtml(fav.id)}">取消收藏</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `;
-            })
-            .join("")
-        : `<div class="empty-state" style="padding:28px;">此分類目前沒有收藏項目。<p style="margin:6px 0 0;">點擊物件旁的「☆」即可加入收藏，下架後仍保留快照與原文連結。</p></div>`;
-
-    modalBody.innerHTML = `
-      <div class="fav-modal-toolbar">
-        <div class="fav-scope-tabs" role="tablist" aria-label="收藏專區篩選">${tabsHtml}</div>
-        ${
-          hasLoadedLiveData && offlineInCurrentScopeCount > 0
-            ? `<button type="button" class="btn-copy fav-clear-offline-btn" id="fav-clear-offline-btn">清除已下架（${offlineInCurrentScopeCount}）</button>`
-            : ""
-        }
-      </div>
-      <div class="fav-list">${listHtml}</div>
-    `;
-
-    modalBody.querySelectorAll("img.fav-thumb").forEach((img) => {
-      img.onerror = () => {
-        img.onerror = null;
-        const ph = document.createElement("span");
-        ph.className = "fav-thumb is-placeholder";
-        ph.setAttribute("aria-hidden", "true");
-        ph.textContent = "★";
-        img.replaceWith(ph);
-      };
-    });
-
-    modalBody.querySelectorAll("[data-fav-scope]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-fav-open-live]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        openFavoritesModal(btn.dataset.favScope);
+        const targetId = btn.dataset.favOpenLive;
+        closeFavoritesDrawer({ restoreFocus: false, immediate: true });
+        lastTriggerEl = document.getElementById("favorites-open-btn");
+        openItemModal(targetId);
       });
     });
 
-    document.getElementById("fav-clear-offline-btn")?.addEventListener("click", () => {
-      const removed = clearOfflineFavoritesInScope();
-      if (removed > 0) showToast(`已清除 ${removed} 筆當前專區已下架快照`);
-      openFavoritesModal(currentFavModalScope);
-    });
-
-    modalBody.querySelectorAll("[data-fav-open-live]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        openItemModal(btn.dataset.favOpenLive);
-      });
-    });
-
-    modalBody.querySelectorAll("[data-fav-remove-id]").forEach((btn) => {
+    bodyEl.querySelectorAll("[data-fav-remove-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
         removeFavorite(btn.dataset.favRemoveScope, btn.dataset.favRemoveId);
         showToast("已取消收藏");
-        openFavoritesModal(currentFavModalScope);
+        renderFavoritesDrawerContent(currentFavModalScope);
       });
     });
+  }
 
-    showModal();
+  function openFavoritesDrawer(activeScope = currentFavModalScope || "all") {
+    const drawerEl = document.getElementById("favorites-drawer");
+    if (!drawerEl) return;
+    if (favDrawerCloseTimer) {
+      clearTimeout(favDrawerCloseTimer);
+      favDrawerCloseTimer = null;
+    }
+    closeFilterPanels(false);
+    isFavDrawerOpen = true;
+    favDrawerReturnFocusEl = document.getElementById("favorites-open-btn");
+    favDrawerReturnFocusEl?.setAttribute("aria-expanded", "true");
+
+    renderFavoritesDrawerContent(activeScope);
+
+    drawerEl.classList.remove("hidden");
+    document.documentElement.classList.add("fav-drawer-open");
+    document.body.classList.add("fav-drawer-open");
+    void drawerEl.offsetWidth;
+    drawerEl.classList.add("is-open");
+
+    document.getElementById("favorites-drawer-close")?.focus();
+  }
+
+  function closeFavoritesDrawer({ restoreFocus = true, immediate = false } = {}) {
+    const drawerEl = document.getElementById("favorites-drawer");
+    if (!drawerEl) return;
+    if (favDrawerCloseTimer) {
+      clearTimeout(favDrawerCloseTimer);
+      favDrawerCloseTimer = null;
+    }
+    if (!isFavDrawerOpen && drawerEl.classList.contains("hidden")) return;
+
+    isFavDrawerOpen = false;
+    document.getElementById("favorites-open-btn")?.setAttribute("aria-expanded", "false");
+    drawerEl.classList.remove("is-open");
+    document.documentElement.classList.remove("fav-drawer-open");
+    document.body.classList.remove("fav-drawer-open");
+
+    const finishHide = () => {
+      if (!isFavDrawerOpen) {
+        drawerEl.classList.add("hidden");
+      }
+    };
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (immediate || reduceMotion) {
+      finishHide();
+    } else {
+      favDrawerCloseTimer = setTimeout(() => {
+        favDrawerCloseTimer = null;
+        finishHide();
+      }, 240);
+    }
+
+    const detailModalOpen = Boolean(modalEl && !modalEl.classList.contains("hidden"));
+    if (restoreFocus && !detailModalOpen) {
+      const target = favDrawerReturnFocusEl || document.getElementById("favorites-open-btn");
+      if (target && target.isConnected && typeof target.focus === "function") {
+        target.focus();
+      }
+    }
+    favDrawerReturnFocusEl = null;
   }
 
   function openPostModal(postId) {
@@ -4392,8 +4589,57 @@
     const favOpenBtn = document.getElementById("favorites-open-btn");
     if (favOpenBtn) {
       favOpenBtn.addEventListener("click", () => {
-        lastTriggerEl = favOpenBtn;
-        openFavoritesModal("all");
+        openFavoritesDrawer("all");
+      });
+    }
+
+    const favDrawerEl = document.getElementById("favorites-drawer");
+    document.getElementById("favorites-drawer-close")?.addEventListener("click", () => {
+      closeFavoritesDrawer({ restoreFocus: true });
+    });
+    if (favDrawerEl) {
+      favDrawerEl.addEventListener("click", (e) => {
+        if (e.target === favDrawerEl) {
+          closeFavoritesDrawer({ restoreFocus: true });
+        }
+      });
+    }
+    document.getElementById("fav-drawer-clear-offline")?.addEventListener("click", () => {
+      const removed = clearOfflineFavoritesInScope();
+      if (removed > 0) showToast(`已清除 ${removed} 筆本區已下架快照`);
+      renderFavoritesDrawerContent(currentFavModalScope);
+    });
+
+    document.getElementById("blocked-hidden-hint")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isMobileSheetMode()) {
+        if (state.openPanel !== "mobile") openFilterPanel("mobile");
+        requestAnimationFrame(() => {
+          document
+            .querySelector(".blocked-authors-section")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      } else {
+        if (state.openPanel !== "more") openFilterPanel("more");
+        requestAnimationFrame(() => {
+          document
+            .querySelector(".blocked-authors-section")
+            ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+    });
+
+    // 慢速載入防呆：即時 JSON 尚未載入完成前點擊 SSR 卡片收藏鈕
+    const itemsContainerEl = document.getElementById("items-container");
+    if (itemsContainerEl) {
+      itemsContainerEl.addEventListener("click", (e) => {
+        const favBtn = e.target.closest("[data-fav-toggle]");
+        if (!favBtn) return;
+        if (ITEMS_BY_ID.size === 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          showToast("資料載入中，請稍候再試");
+        }
       });
     }
 
@@ -4468,6 +4714,7 @@
       if (
         e.key === "/" &&
         !isModalOpen &&
+        !isFavDrawerOpen &&
         !state.openPanel &&
         searchInput &&
         document.activeElement !== searchInput &&
@@ -4476,6 +4723,10 @@
         e.preventDefault();
         searchInput.focus();
       } else if (e.key === "Escape") {
+        if (isFavDrawerOpen) {
+          closeFavoritesDrawer({ restoreFocus: true });
+          return;
+        }
         if (state.openPanel) {
           closeFilterPanels(true);
         }
@@ -4681,6 +4932,7 @@
         favorites.forEach((f) => {
           if (f.scope === PAGE_CFG.scope) syncFavoriteButtonsInDom(f.id, f.scope);
         });
+        if (isFavDrawerOpen) renderFavoritesDrawerContent(currentFavModalScope);
         renderItems();
       } else if (e.key === COLLAPSE_AUTHOR_KEY) {
         state.collapseAuthor = loadCollapseAuthorPref();

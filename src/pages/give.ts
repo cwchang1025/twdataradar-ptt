@@ -6,7 +6,6 @@ import {
   buildClientRegionGroups,
   collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
-  formatSsrResultCount,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   isLocalBoard,
@@ -16,6 +15,7 @@ import {
   renderMarketModalAndToast,
   renderMarketSearchHtml,
   renderMarketSubpage,
+  renderMarketToolbarLeftHtml,
   renderPaginationBarHtml,
   renderPerPageSelectHtml,
   renderStaticItemCard,
@@ -24,7 +24,6 @@ import {
 export function renderGiveMainPage(payload: MarketPayload): string {
   const giveItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "free");
   const collapsedEntries = collapseMarketItemsByAuthor(giveItems);
-  const resultCountText = formatSsrResultCount(giveItems.length, collapsedEntries);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const localBoards = boards.filter(isLocalBoard);
@@ -38,8 +37,8 @@ export function renderGiveMainPage(payload: MarketPayload): string {
     collapsedEntries.length > 0
       ? collapsedEntries
           .slice(0, 24)
-          .map(({ item, otherCount }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          .map(({ item, otherCount, groupScopeLabel }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
           )
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取${sourceScopeText}。</p></div>`;
@@ -98,11 +97,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-        <div class="toolbar-left">
-          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
-          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
-          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
-        </div>
+${renderMarketToolbarLeftHtml(giveItems.length, collapsedEntries)}
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}

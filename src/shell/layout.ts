@@ -149,10 +149,11 @@ ${opts.topbarSearchHtml ? opts.topbarSearchHtml : ""}
         ${opts.topbarRightHtml ? opts.topbarRightHtml : ""}${
           opts.showFavoritesBtn
             ? `
-        <button type="button" id="favorites-open-btn" class="sr-icon-btn sr-fav-btn" title="我的收藏清單" aria-label="開啟我的收藏清單">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="favorites-open-btn" class="sr-fav-pill-btn" title="我的收藏清單" aria-label="開啟我的收藏清單" aria-haspopup="dialog" aria-expanded="false" aria-controls="favorites-drawer">
+          <svg class="sr-fav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
           </svg>
+          <span class="sr-fav-label">收藏清單</span>
           <span id="favorites-count-badge" class="sr-fav-badge num hidden">0</span>
         </button>`
             : ""
@@ -225,6 +226,7 @@ ${sharedThemeScript}${opts.scriptsHtml || ""}
         var searchFocused = active && topbar.contains(active);
         var overlayOpen =
           document.body.classList.contains("modal-open") ||
+          document.body.classList.contains("fav-drawer-open") ||
           document.body.classList.contains("mobile-drawer-open");
         if (window.innerWidth > 768 || y <= 10 || searchFocused || overlayOpen) {
           topbar.classList.remove("is-scroll-hidden");

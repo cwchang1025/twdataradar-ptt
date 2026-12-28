@@ -37,6 +37,7 @@
 
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
 
   --shadow-sm: none;
   --shadow-md: none;
@@ -88,6 +89,7 @@ html[data-theme="dark"],
 
   --danger: #f87171;
   --danger-soft: rgba(239, 68, 68, 0.15);
+  --danger-border: rgba(248, 113, 113, 0.35);
 
   --shadow-sm: none;
   --shadow-md: none;
@@ -115,7 +117,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-body.modal-open {
+body.modal-open,
+body.fav-drawer-open {
   overflow: hidden;
 }
 
@@ -370,26 +373,57 @@ body.modal-open {
   height: 15px;
 }
 
-.sr-fav-btn {
-  position: relative;
+.sr-fav-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.sr-fav-pill-btn:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.sr-fav-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--warn);
+}
+
+.sr-fav-pill-btn.has-favorites .sr-fav-icon {
+  fill: var(--warn);
+}
+
+.sr-fav-label {
+  line-height: 1;
 }
 
 .sr-fav-badge {
-  position: absolute;
-  top: -5px;
-  right: -6px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 9999px;
   background-color: var(--accent);
   color: #ffffff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-  border: 1.5px solid var(--surface);
-  pointer-events: none;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 html[data-theme="dark"] .sr-fav-badge {
@@ -1012,6 +1046,16 @@ html[data-theme="dark"] .sr-fav-badge {
   .sr-icon-btn {
     width: 36px;
     height: 36px;
+  }
+
+  .sr-fav-pill-btn {
+    height: 36px;
+    padding: 0 9px;
+    gap: 4px;
+  }
+
+  .sr-fav-label {
+    display: none;
   }
 
   .sr-topbar-search input[type="search"],

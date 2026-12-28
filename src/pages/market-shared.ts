@@ -541,44 +541,84 @@ export function normalizeAuthorId(raw: unknown): string {
 export interface CollapsedMarketEntry {
   item: MarketItem;
   otherCount: number;
+  groupScopeLabel: string;
+}
+
+export function computeAuthorScopeLabel(items: MarketItem[]): string {
+  const uniqueBoards = new Set<string>();
+  const uniquePosts = new Set<string>();
+  for (const it of items) {
+    if (it.postId) uniquePosts.add(it.postId);
+    if (Array.isArray(it.boards) && it.boards.length > 0) {
+      for (const b of it.boards) {
+        if (b) uniqueBoards.add(b);
+      }
+    } else if (it.postId) {
+      const boardPrefix = it.postId.split("-")[0];
+      if (boardPrefix) uniqueBoards.add(boardPrefix);
+    }
+  }
+  if (uniqueBoards.size > 1) return `跨 ${uniqueBoards.size} 板`;
+  if (uniquePosts.size > 1) return `${uniquePosts.size} 篇`;
+  return "同篇";
 }
 
 export function collapseMarketItemsByAuthor(items: MarketItem[]): CollapsedMarketEntry[] {
   const list = items || [];
-  const counts = new Map<string, number>();
+  const groups = new Map<string, MarketItem[]>();
   for (const it of list) {
     const norm = normalizeAuthorId(it.author);
     if (!norm) continue;
-    counts.set(norm, (counts.get(norm) || 0) + 1);
+    let arr = groups.get(norm);
+    if (!arr) {
+      arr = [];
+      groups.set(norm, arr);
+    }
+    arr.push(it);
   }
   const seen = new Set<string>();
   const out: CollapsedMarketEntry[] = [];
   for (const it of list) {
     const norm = normalizeAuthorId(it.author);
     if (!norm) {
-      out.push({ item: it, otherCount: 0 });
+      out.push({ item: it, otherCount: 0, groupScopeLabel: "同篇" });
       continue;
     }
     if (seen.has(norm)) continue;
     seen.add(norm);
-    out.push({ item: it, otherCount: Math.max(0, (counts.get(norm) || 1) - 1) });
+    const groupItems = groups.get(norm) || [it];
+    out.push({
+      item: it,
+      otherCount: Math.max(0, groupItems.length - 1),
+      groupScopeLabel: computeAuthorScopeLabel(groupItems),
+    });
   }
   return out;
 }
 
 export function formatSsrResultCount(
-  totalItems: number,
+  _totalItems: number,
   collapsedEntries: CollapsedMarketEntry[]
 ): string {
   const displayCount = collapsedEntries.length;
-  if (displayCount === 0) return "顯示 0 件物件";
-  const hiddenCount = Math.max(0, totalItems - displayCount);
-  if (hiddenCount > 0) {
-    return displayCount > 24
-      ? `顯示 1–24 / 共 ${displayCount} 筆（已摺疊 ${hiddenCount} 件）`
-      : `顯示 ${displayCount} 筆（已摺疊 ${hiddenCount} 件）`;
-  }
-  return displayCount > 24 ? `顯示 1–24 / 共 ${totalItems} 件` : `顯示 ${totalItems} 件物件`;
+  if (displayCount === 0) return "顯示 0 筆";
+  return displayCount > 24 ? `顯示 1–24 / 共 ${displayCount} 筆` : `顯示 ${displayCount} 筆`;
+}
+
+export function renderMarketToolbarLeftHtml(
+  totalItems: number,
+  collapsedEntries: CollapsedMarketEntry[]
+): string {
+  const resultCountText = formatSsrResultCount(totalItems, collapsedEntries);
+  const hiddenCount = Math.max(0, totalItems - collapsedEntries.length);
+  return `        <div class="toolbar-left">
+          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
+          <span id="collapsed-summary-badge" class="collapsed-summary-badge num${
+            hiddenCount > 0 ? "" : " hidden"
+          }">${hiddenCount > 0 ? `已摺疊同賣家 ${hiddenCount} 件` : ""}</span>
+          <button type="button" id="blocked-hidden-hint" class="blocked-hidden-hint num hidden" title="點擊管理封鎖名單"></button>
+          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開同賣家物件</span>
+        </div>`;
 }
 
 export function getActiveMarketItems(
@@ -699,11 +739,21 @@ export function formatDistrictAndSpots(
   return spots ? `${distJoined}${sep}${spots}` : distJoined;
 }
 
+export function hasNumericPrice(
+  item: Pick<MarketItem, "intent" | "price" | "priceDisplay">
+): boolean {
+  if (typeof item.price === "number" && Number.isFinite(item.price) && item.price > 0) {
+    return true;
+  }
+  return /\d/.test(String(item.priceDisplay ?? ""));
+}
+
 export function renderStaticItemCard(
   item: MarketItem,
   postsMap: Record<string, MarketPost>,
   index = 0,
-  authorOtherCount = 0
+  authorOtherCount = 0,
+  groupScopeLabel = "同篇"
 ): string {
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
@@ -731,7 +781,7 @@ export function renderStaticItemCard(
       `</div>`
     : `<div class="card-media"><div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div></div>`;
   const footerLinkHtml = pttUrl
-    ? `<a class="card-ptt-link" href="${escapeHtml(
+    ? `<a class="card-ptt-link origin-pill-link num" href="${escapeHtml(
         pttUrl
       )}" target="_blank" rel="nofollow noopener noreferrer">原文 ↗</a>`
     : `<span class="ptt-link is-disabled">站內信查詢</span>`;
@@ -794,14 +844,29 @@ export function renderStaticItemCard(
       `</div>`;
   }
 
-  const priceCls = item.intent === "swap" ? " is-swap" : "";
+  const priceCls =
+    item.intent === "free"
+      ? " is-free"
+      : item.intent === "swap"
+      ? " is-swap"
+      : hasNumericPrice(item)
+      ? ""
+      : " is-muted";
   const authorCollapsePill =
     authorOtherCount > 0
-      ? `<div class="card-meta-pills"><span class="bundle-btn author-bundle-btn">此賣家還有 ${authorOtherCount} 件 ▸</span></div>`
+      ? `<div class="card-meta-pills"><span class="bundle-btn author-bundle-btn"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
+          groupScopeLabel
+        )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></span></div>`
       : "";
-  const favBtnHtml = `<button type="button" class="fav-icon-btn" data-fav-toggle="${escapeHtml(
+  const favBtnHtml = `<button type="button" class="fav-icon-btn fav-pill-btn" data-fav-toggle="${escapeHtml(
     item.id
-  )}" aria-pressed="false" aria-label="加入收藏" title="加入收藏">☆</button>`;
+  )}" aria-pressed="false" aria-label="加入收藏" title="加入收藏"><span class="fav-btn-star" aria-hidden="true">☆</span><span class="fav-btn-label">收藏</span></button>`;
+  const authorNorm = normalizeAuthorId(item.author);
+  const authorIdHtml = authorNorm
+    ? `<span class="author-meta-id mono" title="賣家 ID：${escapeHtml(
+        item.author
+      )}">@${escapeHtml(item.author)}</span>`
+    : "";
   return (
     `<article class="item-card ssg-card">` +
     `${mediaHtml}` +
@@ -818,11 +883,12 @@ export function renderStaticItemCard(
     `${conditionChip}` +
     `<strong class="card-price num${priceCls}">${escapeHtml(priceText)}</strong>` +
     `</div>` +
-    `<div class="card-footer-row">` +
-    `<span class="card-meta">${escapeHtml(item.author || "—")} · ${escapeHtml(
-      item.postedShort || ""
-    )}</span>` +
-    `<div class="card-footer-actions">${favBtnHtml}${footerLinkHtml}</div>` +
+    `<div class="card-footer-row card-footer">` +
+    `<div class="author-meta">` +
+    `<span class="author-meta-time num">${escapeHtml(item.postedShort || "")}</span>` +
+    `${authorIdHtml}` +
+    `</div>` +
+    `<div class="card-footer-actions card-actions">${favBtnHtml}${footerLinkHtml}</div>` +
     `</div>` +
     `</div>` +
     `</article>`
@@ -1183,14 +1249,20 @@ export function renderMarketFilterPanels(
       </div>
       <div class="more-panel-section">
         <label class="swiss-toggle-row" title="${activeTitle}">
-          <span>${activeLabel}</span>
+          <span class="swiss-toggle-copy">
+            <span class="swiss-toggle-title">${activeLabel}</span>
+            <span class="swiss-toggle-desc">過濾標題已標記「已售出／已贈出／已換出」的物件</span>
+          </span>
           <span class="swiss-toggle-switch">
             <input type="checkbox" id="filter-active-only" checked />
             <span class="swiss-toggle-track" aria-hidden="true"></span>
           </span>
         </label>
         <label class="swiss-toggle-row" title="同一賣家多筆物件先收合成最新 1 筆代表卡，搜尋或依價格排序時自動展開">
-          <span>同賣家依 ID 摺疊顯示</span>
+          <span class="swiss-toggle-copy">
+            <span class="swiss-toggle-title">同賣家依 ID 摺疊顯示</span>
+            <span class="swiss-toggle-desc">同賣家先顯示最新 1 件避免洗版；搜尋或依價格排序時會自動展開</span>
+          </span>
           <span class="swiss-toggle-switch">
             <input type="checkbox" id="filter-collapse-author" checked />
             <span class="swiss-toggle-track" aria-hidden="true"></span>
@@ -1210,6 +1282,7 @@ export function renderMarketFilterPanels(
           <button type="button" id="blocked-author-add-btn" class="blocked-add-btn">新增</button>
         </div>
         <div id="blocked-authors-list" class="blocked-authors-list" aria-live="polite"></div>
+        <p class="blocked-section-tip">提示：點擊工具列「重設」不會清空封鎖名單與收藏。</p>
       </div>
     </div>
     <div class="sheet-only-foot">
@@ -1327,6 +1400,29 @@ export function renderMarketModalAndToast(): string {
     <div id="lightbox-thumbs" class="lightbox-thumbs" role="tablist" aria-label="商品圖片縮圖列表"></div>
   </div>
 
+  <div id="favorites-drawer" class="fav-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fav-drawer-title">
+    <div class="fav-drawer-panel">
+      <div class="fav-drawer-head">
+        <div class="fav-drawer-head-copy">
+          <div class="fav-drawer-title-row">
+            <span id="fav-drawer-title" class="fav-drawer-title">⭐ 收藏清單</span>
+            <span id="fav-drawer-count" class="fav-drawer-count-badge num">0</span>
+          </div>
+          <p class="fav-drawer-sub">以快照保存在本機，物件下架後仍保留原文連結</p>
+        </div>
+        <button type="button" id="favorites-drawer-close" class="icon-btn fav-drawer-close-btn" aria-label="關閉收藏清單">✕</button>
+      </div>
+      <div class="fav-drawer-tabs-wrap">
+        <div id="fav-drawer-tabs" class="fav-scope-tabs" role="tablist" aria-label="收藏專區篩選"></div>
+      </div>
+      <div class="fav-drawer-status-bar">
+        <span id="fav-drawer-summary" class="fav-drawer-summary"></span>
+        <button type="button" id="fav-drawer-clear-offline" class="fav-clear-offline-link hidden">清除已下架</button>
+      </div>
+      <div id="favorites-drawer-body" class="fav-drawer-body"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>`;
 }
 
@@ -1337,7 +1433,6 @@ export function renderMarketSubpage(
   const isTrade = cfg.scope === "trade";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
   const collapsedEntries = collapseMarketItemsByAuthor(activeItems);
-  const resultCountText = formatSsrResultCount(activeItems.length, collapsedEntries);
   const localBoards = (payload.BOARDS || []).filter(isLocalBoard);
   const hasGiveBoard = (payload.BOARDS || []).some((b) => b.id === "give");
   const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
@@ -1383,8 +1478,8 @@ export function renderMarketSubpage(
     collapsedEntries.length > 0
       ? collapsedEntries
           .slice(0, 24)
-          .map(({ item, otherCount }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          .map(({ item, otherCount, groupScopeLabel }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
           )
           .join("\n")
       : `<div class="empty-state"><strong>${
@@ -1437,11 +1532,7 @@ export function renderMarketSubpage(
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-        <div class="toolbar-left">
-          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
-          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
-          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
-        </div>
+${renderMarketToolbarLeftHtml(activeItems.length, collapsedEntries)}
         <div class="toolbar-right">
 ${isTrade ? `${renderSortSelectHtml()}\n` : ""}${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">

@@ -6,7 +6,6 @@ import {
   buildClientRegionGroups,
   collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
-  formatSsrResultCount,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
   renderActiveCityLinksHtml,
@@ -16,6 +15,7 @@ import {
   renderMarketModalAndToast,
   renderMarketSearchHtml,
   renderMarketSubpage,
+  renderMarketToolbarLeftHtml,
   renderPaginationBarHtml,
   renderPerPageSelectHtml,
   renderStaticItemCard,
@@ -24,7 +24,6 @@ import {
 export function renderSwapMainPage(payload: MarketPayload): string {
   const swapItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "swap");
   const collapsedEntries = collapseMarketItemsByAuthor(swapItems);
-  const resultCountText = formatSsrResultCount(swapItems.length, collapsedEntries);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
@@ -33,8 +32,8 @@ export function renderSwapMainPage(payload: MarketPayload): string {
     collapsedEntries.length > 0
       ? collapsedEntries
           .slice(0, 24)
-          .map(({ item, otherCount }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount)
+          .map(({ item, otherCount, groupScopeLabel }, idx) =>
+            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
           )
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍以物易物物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
@@ -95,11 +94,7 @@ export function renderSwapMainPage(payload: MarketPayload): string {
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-        <div class="toolbar-left">
-          <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
-          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開</span>
-          <span id="blocked-hidden-hint" class="blocked-hidden-hint hidden"></span>
-        </div>
+${renderMarketToolbarLeftHtml(swapItems.length, collapsedEntries)}
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}
