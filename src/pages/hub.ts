@@ -82,7 +82,7 @@ export function renderPttHubPage(stats: MetaStats | null): string {
                 <span class="sr-live-pill">${tradePill}</span>
               </div>
               <h3>PTT 二手交易列表</h3>
-              <p>整合全台地方板二手出售貼文與置底集中串，自動合併跨多板重複刊登，支援同賣家摺疊、封鎖特定賣家 ID 與收藏清單，清楚標示金額、面交地點與車站。</p>
+              <p>整合全台地方板二手出售貼文與置底集中串，自動合併跨多板重複刊登，支援封鎖特定賣家 ID 與收藏清單，清楚標示金額、面交地點與車站。</p>
             </div>
             <div class="sr-card-cta">
               <span>瀏覽二手交易列表</span>

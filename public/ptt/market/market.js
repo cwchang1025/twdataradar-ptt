@@ -73,7 +73,6 @@
 
   const LOCATION_PREF_KEY = "twdr_market_location_pref_v2";
   const LEGACY_CITY_STORAGE_KEY = "twdr_market_last_city";
-  const COLLAPSE_AUTHOR_KEY = "twdr_market_collapse_author_v1";
   const BLOCKED_AUTHORS_KEY = "twdr_market_blocked_authors_v1";
   const FAVORITES_KEY = "twdr_market_favorites_v1";
   const MAX_BLOCKED_AUTHORS = 300;
@@ -89,22 +88,6 @@
     const s = String(raw ?? "").trim().toLowerCase();
     if (!s || s === "—" || s === "-") return "";
     return s;
-  }
-
-  function loadCollapseAuthorPref() {
-    try {
-      const raw = localStorage.getItem(COLLAPSE_AUTHOR_KEY);
-      if (raw === "false" || raw === "0") return false;
-      return true;
-    } catch (_) {
-      return true;
-    }
-  }
-
-  function saveCollapseAuthorPref(enabled) {
-    try {
-      localStorage.setItem(COLLAPSE_AUTHOR_KEY, enabled ? "true" : "false");
-    } catch (_) {}
   }
 
   function loadBlockedAuthorsFromStorage() {
@@ -204,7 +187,6 @@
     return favoriteKeySet.has(getFavKey(scope, id));
   }
 
-  let lastAuthorGroups = new Map();
   let currentFavModalScope = "all";
   let isFavDrawerOpen = false;
   let favDrawerCloseTimer = null;
@@ -381,7 +363,6 @@
     openPanel: null, // null | "location" | "category" | "more"
     category: "全部",
     activeOnly: true,
-    collapseAuthor: loadCollapseAuthorPref(),
     sort: "newest",
     view: "card",
     page: 1,
@@ -526,6 +507,17 @@
     if (item.intent === "free") return "免費贈送";
     const raw = String(item.priceDisplay ?? "").trim();
     if (raw) {
+      if (item.intent === "sell") {
+        const singleMatch = raw.match(
+          /^(?:(?:NT|NTD|TWD)\s*[$＄]?|[$＄])?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:元整?|塊)?$/i
+        );
+        if (singleMatch) {
+          const amount = Number(singleMatch[1].replace(/,/g, ""));
+          if (Number.isFinite(amount) && amount > 0) {
+            return `$${amount.toLocaleString("en-US")}`;
+          }
+        }
+      }
       return raw
         .replace(/(NT\$\s*|\$\s*)(\d{4,})(?!\d)/g, (_, prefix, digits) => {
           return `${prefix}${Number(digits).toLocaleString("en-US")}`;
@@ -931,18 +923,7 @@
       !state.activeOnly ||
       state.includeShipping ||
       state.includeOnline ||
-      !state.collapseAuthor ||
       state.sort !== "newest"
-    );
-  }
-
-  function isAuthorCollapseEffective() {
-    return Boolean(state.collapseAuthor && state.search.trim() === "" && state.sort === "newest");
-  }
-
-  function isAuthorCollapseAutoPaused() {
-    return Boolean(
-      state.collapseAuthor && (state.search.trim() !== "" || state.sort !== "newest")
     );
   }
 
@@ -952,51 +933,6 @@
       return true;
     }
     return /\d/.test(String(item.priceDisplay ?? ""));
-  }
-
-  function computeGroupScopeLabel(groupItems) {
-    const uniqueBoards = new Set();
-    const uniquePosts = new Set();
-    for (const it of groupItems || []) {
-      if (it && it.postId) uniquePosts.add(it.postId);
-      if (it && Array.isArray(it.boards) && it.boards.length > 0) {
-        for (const b of it.boards) {
-          if (b) uniqueBoards.add(b);
-        }
-      } else if (it && it.postId) {
-        const boardPrefix = String(it.postId).split("-")[0];
-        if (boardPrefix) uniqueBoards.add(boardPrefix);
-      }
-    }
-    if (uniqueBoards.size > 1) return `跨 ${uniqueBoards.size} 板`;
-    if (uniquePosts.size > 1) return `${uniquePosts.size} 篇`;
-    return "同篇";
-  }
-
-  function collapseItemsByAuthor(items) {
-    const entries = [];
-    const groupsByAuthor = new Map();
-    const repByAuthor = new Map();
-    for (const item of items) {
-      const norm = normalizeAuthorId(item.author);
-      if (!norm) {
-        entries.push({ item, otherCount: 0, authorNorm: "", groupScopeLabel: "同篇" });
-        continue;
-      }
-      if (!repByAuthor.has(norm)) {
-        const entry = { item, otherCount: 0, authorNorm: norm, groupScopeLabel: "同篇" };
-        repByAuthor.set(norm, entry);
-        groupsByAuthor.set(norm, [item]);
-        entries.push(entry);
-      } else {
-        groupsByAuthor.get(norm).push(item);
-        repByAuthor.get(norm).otherCount += 1;
-      }
-    }
-    for (const [norm, entry] of repByAuthor.entries()) {
-      entry.groupScopeLabel = computeGroupScopeLabel(groupsByAuthor.get(norm) || []);
-    }
-    return { entries, groupsByAuthor };
   }
 
   function renderBlockedAuthorsUI() {
@@ -1479,9 +1415,6 @@
           : "含已售出"
       );
     }
-    if (!state.collapseAuthor) {
-      parts.push("未摺疊同賣家");
-    }
     if (PAGE_CFG.scope === "trade" && state.sort !== "newest") {
       if (state.sort === "price-asc") parts.push("價格由低到高");
       else if (state.sort === "price-desc") parts.push("價格由高到低");
@@ -1559,10 +1492,7 @@
     }
     if (catBtn) catBtn.classList.toggle("is-active", state.category !== "全部");
 
-    const moreCount =
-      (state.source !== "all" ? 1 : 0) +
-      (!state.activeOnly ? 1 : 0) +
-      (!state.collapseAuthor ? 1 : 0);
+    const moreCount = (state.source !== "all" ? 1 : 0) + (!state.activeOnly ? 1 : 0);
     if (moreBadge) {
       moreBadge.textContent = String(moreCount);
       moreBadge.classList.toggle("hidden", moreCount === 0);
@@ -1870,11 +1800,6 @@
   function getItemRenderMeta(item) {
     const post = POSTS[item.postId];
     const intentMeta = INTENT_META[item.intent] || INTENT_META.sell;
-    const siblings = getPostSiblings(item.postId, { activeOnly: state.activeOnly });
-    const siblingCount =
-      item.sourceType === "article"
-        ? Math.max(0, siblings.filter((s) => s.id !== item.id).length)
-        : 0;
     const itemCities = getItemCities(item);
     const primaryCity = itemCities[0] || "";
     const cityLabel = primaryCity
@@ -1909,7 +1834,6 @@
     return {
       post,
       intentMeta,
-      siblingCount,
       isPinned,
       sourceText,
       cityLabel,
@@ -1934,10 +1858,10 @@
     );
   }
 
-  function renderCardItem(item, index, authorOtherCount = 0, groupScopeLabel = "同篇") {
+  function renderCardItem(item, index) {
     const {
       post,
-      siblingCount,
+      isPinned,
       cityLabel,
       conditionText,
       priceDisplay,
@@ -1948,7 +1872,7 @@
     } = getItemRenderMeta(item);
 
     const mediaContent = hasImg
-      ? buildCardMediaImagesHtml(validImages[0], `${item.title}｜${districtAlt}`, index < 3, item.id)
+      ? buildCardMediaImagesHtml(validImages[0], `${item.title}｜${districtAlt}`, index < 4, item.id)
       : buildPlaceholderHtml(item);
     const pttUrl = safeHttpUrl(post && post.pttUrl);
     const originLinkHtml = pttUrl
@@ -1956,32 +1880,28 @@
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
-    const expandBtnHtml =
-      isAuthorCollapseEffective() && authorOtherCount > 0
-        ? `<button type="button" class="bundle-btn author-bundle-btn" data-open-author="${escapeHtml(
-            item.author
-          )}"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
-            groupScopeLabel
-          )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
-        : siblingCount > 0
-        ? `<button type="button" class="bundle-btn" data-open-post="${escapeHtml(
-            item.postId
-          )}"><span>同篇還有 ${siblingCount} 件</span><span class="bundle-arrow" aria-hidden="true">▸</span></button>`
-        : "";
     const authorNorm = normalizeAuthorId(item.author);
     const authorIdHtml = authorNorm
       ? `<span class="author-meta-id mono" title="賣家 ID：${escapeHtml(
           item.author
         )}">@${escapeHtml(item.author)}</span>`
       : "";
+    const pinnedOverlayHtml =
+      isPinned && hasImg ? `<span class="pinned-tag-overlay">📌 置底</span>` : "";
+    const swapOverlayHtml =
+      item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : "";
+    const statusRibbonHtml = renderStatusRibbon(item.status);
+    const topRightTags = `${pinnedOverlayHtml}${swapOverlayHtml}${statusRibbonHtml}`;
+    const topRightHtml = topRightTags
+      ? `<div class="card-media-top-right">${topRightTags}</div>`
+      : "";
 
     const mediaHtml = `<div class="card-media" data-open-item="${escapeHtml(item.id)}">
         ${mediaContent}
         ${cityLabel ? `<span class="board-tag-overlay">${escapeHtml(cityLabel)}</span>` : ""}
-        ${item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : ""}
-        ${renderStatusRibbon(item.status)}
+        ${topRightHtml}
         ${
-          hasImg && validImages.length > 0
+          hasImg && validImages.length > 1
             ? `<span class="photo-count-badge num">📷 ${validImages.length}</span>`
             : ""
         }
@@ -2026,7 +1946,6 @@
                 ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
                 : ""
             }
-            ${expandBtnHtml}
           </div>
           <div class="card-footer">
             <div class="author-meta">
@@ -2043,11 +1962,10 @@
     `;
   }
 
-  function renderListItem(item, index, authorOtherCount = 0, groupScopeLabel = "同篇") {
+  function renderListItem(item) {
     const {
       post,
       intentMeta,
-      siblingCount,
       isPinned,
       cityLabel,
       conditionText,
@@ -2062,16 +1980,6 @@
           pttUrl
         )}" target="_blank" rel="nofollow noopener noreferrer" title="直接開啟 PTT 原文">原文 ↗</a>`
       : `<span class="ptt-link is-disabled">站內信查詢</span>`;
-    const expandLinkHtml =
-      isAuthorCollapseEffective() && authorOtherCount > 0
-        ? `<button type="button" class="list-bundle-link" data-open-author="${escapeHtml(
-            item.author
-          )}">此賣家還有 ${authorOtherCount} 件（${escapeHtml(groupScopeLabel)}）▸</button>`
-        : siblingCount > 0
-        ? `<button type="button" class="list-bundle-link" data-open-post="${escapeHtml(
-            item.postId
-          )}">同篇還有 ${siblingCount} 件 ▸</button>`
-        : "";
     const authorNorm = normalizeAuthorId(item.author);
     const authorListHtml = authorNorm
       ? `<span class="author-meta-id mono" title="賣家 ID：${escapeHtml(
@@ -2116,7 +2024,6 @@
             ${primaryPlace ? `<span class="list-place">${placePrefix}${escapeHtml(primaryPlace)}</span>` : ""}
             ${authorListHtml}
             <span class="author-meta-time num">${escapeHtml(item.postedShort)}</span>
-            ${expandLinkHtml}
           </div>
         </div>
 
@@ -2213,59 +2120,28 @@
   function renderItems() {
     const container = document.getElementById("items-container");
     const countEl = document.getElementById("result-count");
-    const collapsedBadgeEl = document.getElementById("collapsed-summary-badge");
     const resetBtn = document.getElementById("reset-filters-btn");
-    const pausedHintEl = document.getElementById("collapse-paused-hint");
     const blockedHintEl = document.getElementById("blocked-hidden-hint");
 
     container.className = `items-container view-${state.view}`;
     const allFiltered = getFilteredItems();
-    const collapseActive = isAuthorCollapseEffective();
-    let displayEntries;
-    if (collapseActive) {
-      const collapsed = collapseItemsByAuthor(allFiltered);
-      displayEntries = collapsed.entries;
-      lastAuthorGroups = collapsed.groupsByAuthor;
-    } else {
-      displayEntries = allFiltered.map((item) => ({
-        item,
-        otherCount: 0,
-        authorNorm: normalizeAuthorId(item.author),
-        groupScopeLabel: "同篇",
-      }));
-      lastAuthorGroups = new Map();
-    }
+    const totalItems = allFiltered.length;
 
-    const totalPages = Math.max(1, Math.ceil(displayEntries.length / state.perPage));
+    const totalPages = Math.max(1, Math.ceil(totalItems / state.perPage));
     if (state.page > totalPages) {
       state.page = 1;
       syncFilterUrl();
     }
 
     const startIdx = (state.page - 1) * state.perPage;
-    const pageEntries = displayEntries.slice(startIdx, startIdx + state.perPage);
-    const collapsedHiddenCount = Math.max(0, allFiltered.length - displayEntries.length);
+    const pageItems = allFiltered.slice(startIdx, startIdx + state.perPage);
 
-    if (displayEntries.length === 0) {
+    if (totalItems === 0) {
       countEl.textContent = "顯示 0 筆";
     } else if (totalPages > 1) {
-      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + pageEntries.length} / 共 ${displayEntries.length} 筆`;
+      countEl.textContent = `顯示 ${startIdx + 1}–${startIdx + pageItems.length} / 共 ${totalItems} 筆`;
     } else {
-      countEl.textContent = `顯示 ${displayEntries.length} 筆`;
-    }
-
-    if (collapsedBadgeEl) {
-      if (collapseActive && collapsedHiddenCount > 0) {
-        collapsedBadgeEl.textContent = `已摺疊同賣家 ${collapsedHiddenCount} 件`;
-        collapsedBadgeEl.classList.remove("hidden");
-      } else {
-        collapsedBadgeEl.textContent = "";
-        collapsedBadgeEl.classList.add("hidden");
-      }
-    }
-
-    if (pausedHintEl) {
-      pausedHintEl.classList.toggle("hidden", !isAuthorCollapseAutoPaused());
+      countEl.textContent = `顯示 ${totalItems} 筆`;
     }
 
     if (blockedHintEl) {
@@ -2287,14 +2163,14 @@
 
     const locMatchCountEl = document.getElementById("loc-panel-match-count");
     if (locMatchCountEl) {
-      locMatchCountEl.textContent = String(allFiltered.length);
+      locMatchCountEl.textContent = String(totalItems);
     }
     const mobileMatchCountEl = document.getElementById("mobile-drawer-match-count");
     if (mobileMatchCountEl) {
-      mobileMatchCountEl.textContent = String(allFiltered.length);
+      mobileMatchCountEl.textContent = String(totalItems);
     }
 
-    if (pageEntries.length === 0) {
+    if (pageItems.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
           <strong>找不到符合條件的二手或贈送物件</strong>
@@ -2306,15 +2182,11 @@
     }
 
     const isList = state.view === "list";
-    container.innerHTML = pageEntries
-      .map(({ item, otherCount, groupScopeLabel }, index) =>
-        isList
-          ? renderListItem(item, index, otherCount, groupScopeLabel)
-          : renderCardItem(item, index, otherCount, groupScopeLabel)
-      )
+    container.innerHTML = pageItems
+      .map((item, index) => (isList ? renderListItem(item) : renderCardItem(item, index)))
       .join("");
 
-    renderPagination(displayEntries.length, totalPages);
+    renderPagination(totalItems, totalPages);
 
     container.querySelectorAll("img[data-fallback-id]").forEach((img) => {
       const item = ITEMS_BY_ID.get(img.dataset.fallbackId);
@@ -2353,6 +2225,7 @@
         if (!item || !img.parentElement) return;
         const card = img.closest(".item-card");
         img.parentElement.querySelector(".photo-count-badge")?.remove();
+        img.parentElement.querySelector(".pinned-tag-overlay")?.remove();
         const wrapper = document.createElement("div");
         wrapper.innerHTML = buildPlaceholderHtml(item);
         if (wrapper.firstElementChild) {
@@ -2366,12 +2239,7 @@
 
     container.querySelectorAll("[data-card-item]").forEach((card) => {
       card.addEventListener("click", (e) => {
-        if (
-          e.target.closest("a") ||
-          e.target.closest("[data-open-post]") ||
-          e.target.closest("[data-open-author]") ||
-          e.target.closest("[data-fav-toggle]")
-        ) {
+        if (e.target.closest("a") || e.target.closest("[data-fav-toggle]")) {
           return;
         }
         lastTriggerEl = card.querySelector(".item-title-btn") || card;
@@ -2388,22 +2256,6 @@
             ? el
             : card?.querySelector(".item-title-btn") || el;
         openItemModal(el.dataset.openItem);
-      });
-    });
-
-    container.querySelectorAll("[data-open-post]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        lastTriggerEl = e.currentTarget;
-        openPostModal(btn.dataset.openPost);
-      });
-    });
-
-    container.querySelectorAll("[data-open-author]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        lastTriggerEl = e.currentTarget;
-        openAuthorModal(btn.dataset.openAuthor);
       });
     });
 
@@ -3483,105 +3335,6 @@
     showModal();
   }
 
-  function openAuthorModal(authorRaw) {
-    const norm = normalizeAuthorId(authorRaw);
-    if (!norm) return;
-    const allMatching =
-      lastAuthorGroups.get(norm) ||
-      getFilteredItems().filter((it) => normalizeAuthorId(it.author) === norm);
-    const authorItems = [...allMatching].sort((a, b) => {
-      const ac = a.status === "closed" ? 1 : 0;
-      const bc = b.status === "closed" ? 1 : 0;
-      if (ac !== bc) return ac - bc;
-      return (b.postedTs || 0) - (a.postedTs || 0);
-    });
-    const authorDisplay = (authorItems[0] && authorItems[0].author) || String(authorRaw || norm);
-
-    modalEyebrow.textContent = "同賣家物件彙整";
-    modalTitle.innerHTML = `<span class="mono">@${escapeHtml(
-      authorDisplay
-    )}</span><span class="author-count-pill num">共 ${authorItems.length} 件符合條件</span>`;
-
-    const rowsHtml =
-      authorItems.length > 0
-        ? authorItems
-            .map((it) => {
-              const cityLabel = getItemCities(it)
-                .slice(0, 1)
-                .map((c) => CITY_SHORT[c] || c)[0];
-              const nonMeetup = getNonMeetupLabel(it);
-              const meetupText = nonMeetup
-                ? nonMeetup
-                : it.mrtStations && it.mrtStations.length > 0
-                ? formatTransitLabel(it.mrtStations[0])
-                : formatMeetupSpots((it.meetupSpots || []).slice(0, 1), "／");
-              const conditionText = String(it.condition || "").trim();
-              const priceCls =
-                it.intent === "free"
-                  ? "is-free"
-                  : it.intent === "swap"
-                  ? "is-swap"
-                  : isNumericPrice(it)
-                  ? ""
-                  : "is-muted";
-              return `
-                <div class="author-divider-row ${it.status === "closed" ? "is-closed" : ""}">
-                  <div class="author-divider-main">
-                    <div class="author-divider-title-line">
-                      ${cityLabel ? `<span class="sibling-city-tag">${escapeHtml(cityLabel)}</span>` : ""}
-                      ${renderSiblingStatusBadge(it)}
-                      <button type="button" class="fav-title-btn" data-jump-item="${escapeHtml(
-                        it.id
-                      )}">${escapeHtml(it.title)}</button>
-                    </div>
-                    <div class="author-divider-meta">
-                      ${conditionText ? `<span>${escapeHtml(conditionText)}</span>` : ""}
-                      ${meetupText ? `<span>📍 ${escapeHtml(meetupText)}</span>` : ""}
-                    </div>
-                  </div>
-                  <div class="author-divider-side">
-                    <strong class="author-divider-price num ${priceCls}">${escapeHtml(
-                      formatPriceDisplay(it)
-                    )}</strong>
-                    ${renderFavToggleBtnHtml(it.id, "", { compact: true })}
-                  </div>
-                </div>
-              `;
-            })
-            .join("")
-        : `<div class="empty-state" style="padding:24px;">目前篩選條件下已無此賣家的物件。</div>`;
-
-    modalBody.innerHTML = `
-      <div class="seller-modal-banner">
-        <span class="seller-modal-banner-text">若不想再看到此賣家的所有刊登物件，可直接一鍵封鎖：</span>
-        <div class="seller-modal-banner-actions">
-          <button type="button" class="btn-copy btn-sm" id="author-modal-copy-btn">📋 複製 ID</button>
-          <button type="button" class="btn-danger-solid btn-sm" id="author-modal-block-btn">🚫 封鎖此賣家（隱藏全部 ${authorItems.length} 件）</button>
-        </div>
-      </div>
-      <div class="author-divider-list">${rowsHtml}</div>
-    `;
-
-    document.getElementById("author-modal-copy-btn")?.addEventListener("click", () => {
-      copyText(authorDisplay, "賣家 PTT ID");
-    });
-    document.getElementById("author-modal-block-btn")?.addEventListener("click", () => {
-      blockAuthors([authorDisplay], { showUndoToast: true });
-      closeModal();
-    });
-    modalBody.querySelectorAll("[data-fav-toggle]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetItem = ITEMS_BY_ID.get(btn.dataset.favToggle);
-        if (targetItem) toggleFavoriteByItem(targetItem);
-      });
-    });
-    modalBody.querySelectorAll("[data-jump-item]").forEach((btn) => {
-      btn.addEventListener("click", () => openItemModal(btn.dataset.jumpItem));
-    });
-
-    showModal();
-  }
-
   function renderFavoritesDrawerContent(activeScope = currentFavModalScope || "all") {
     currentFavModalScope = ["all", "trade", "give", "swap"].includes(activeScope)
       ? activeScope
@@ -3854,127 +3607,6 @@
       }
     }
     favDrawerReturnFocusEl = null;
-  }
-
-  function openPostModal(postId) {
-    const post = POSTS[postId];
-    if (!post) return;
-    const siblings = [...getPostSiblings(postId)].sort((a, b) => {
-      const ac = a.status === "closed" ? 1 : 0;
-      const bc = b.status === "closed" ? 1 : 0;
-      return ac - bc;
-    });
-    const activeSibCount = siblings.filter(isItemActiveStatus).length;
-    const hasClosedSib = siblings.length > activeSibCount;
-
-    const postBoards = Array.isArray(post.boards)
-      ? post.boards
-      : post.board
-      ? [post.board]
-      : [];
-    modalEyebrow.textContent = `一文多賣拆解${postBoards.length > 0 ? ` · ${postBoards.join(" / ")}板` : ""}`;
-    modalTitle.textContent = post.title;
-
-    const allNonMeetup = siblings.length > 0 && siblings.every((it) => isNonMeetupItem(it));
-    const allOnline = allNonMeetup && siblings.every((it) => isOnlineItem(it));
-    const allShippingOnly = allNonMeetup && siblings.every((it) => isShippingOnlyItem(it));
-    const postBoardLabel = formatBoardLabels(postBoards, post.boardShort);
-    const postDeliveryLabel = allNonMeetup ? "交易方式與備註" : "詳細面交地點與備註";
-    const postDeliverySummary = allNonMeetup
-      ? `${
-          allOnline
-            ? "線上轉贈（無須面交）"
-            : allShippingOnly
-            ? "僅寄送／店到店（無須面交）"
-            : "線上轉贈／僅寄送（無須面交）"
-        }${postBoardLabel ? ` · 刊登於 ${postBoardLabel}` : ""}`
-      : post.meetupSummary || "";
-
-    modalBody.innerHTML = `
-      <div class="modal-info-grid">
-        <div>
-          <span class="label">賣家 PTT ID</span>
-          <strong>${escapeHtml(post.author)}</strong>
-        </div>
-        <div>
-          <span class="label">發文日期</span>
-          <strong class="num">${escapeHtml(post.postedAt)}</strong>
-        </div>
-        <div style="grid-column: 1 / -1;">
-          <span class="label">${escapeHtml(postDeliveryLabel)}</span>
-          <strong>${escapeHtml(postDeliverySummary)}</strong>${
-            String(post.note || "").trim() ? ` — ${escapeHtml(post.note)}` : ""
-          }
-        </div>
-      </div>
-
-      ${renderCrossBoardLinks(post)}
-
-      <div>
-        <div class="modal-section-title">一文多賣拆解（共 ${siblings.length} 件${
-          hasClosedSib ? `，${activeSibCount} 件活躍` : ""
-        }）</div>
-        <div class="modal-siblings">
-          ${siblings
-            .map((it) => {
-              const sibMeta = [it.condition, it.summary]
-                .map((v) => String(v || "").trim())
-                .filter(Boolean)
-                .join(" · ");
-              return `
-          <div class="sibling-row ${it.status === "closed" ? "is-closed" : ""}">
-            <div>
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                ${renderSiblingStatusBadge(it)}
-                <strong>${escapeHtml(it.title)}</strong>
-              </div>
-              ${sibMeta ? `<div class="muted-small">${escapeHtml(sibMeta)}</div>` : ""}
-            </div>
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-              <strong class="num">${escapeHtml(formatPriceDisplay(it))}</strong>
-              <button type="button" class="btn-detail" data-jump-item="${escapeHtml(it.id)}">看詳情</button>
-            </div>
-          </div>
-        `;
-            })
-            .join("")}
-        </div>
-      </div>
-
-      <div class="modal-footer-bar">
-        <div class="modal-footer-actions-left">
-          <button type="button" class="btn-copy" id="copy-post-author">📋 複製賣家 ID（${escapeHtml(
-            post.author
-          )}）</button>
-          ${
-            normalizeAuthorId(post.author)
-              ? `<button type="button" class="btn-danger-ghost" id="block-post-author-btn">🚫 封鎖此賣家</button>`
-              : ""
-          }
-        </div>
-        ${
-          safeHttpUrl(post.pttUrl)
-            ? `<a class="btn-primary-link" href="${escapeHtml(
-                safeHttpUrl(post.pttUrl)
-              )}" target="_blank" rel="nofollow noopener noreferrer">前往 PTT 文章本人 ↗</a>`
-            : `<span class="ptt-link is-disabled">站內信查詢</span>`
-        }
-      </div>
-    `;
-
-    document.getElementById("copy-post-author")?.addEventListener("click", () => {
-      copyText(post.author, "賣家 PTT ID");
-    });
-    document.getElementById("block-post-author-btn")?.addEventListener("click", () => {
-      blockAuthors([post.author], { showUndoToast: true });
-      closeModal();
-    });
-
-    modalBody.querySelectorAll("[data-jump-item]").forEach((btn) => {
-      btn.addEventListener("click", () => openItemModal(btn.dataset.jumpItem));
-    });
-
-    showModal();
   }
 
   function openRulesModal() {
@@ -4283,8 +3915,6 @@
     state.activeOnly = true;
     state.includeShipping = false;
     state.includeOnline = false;
-    state.collapseAuthor = true;
-    saveCollapseAuthorPref(true);
     state.sort = "newest";
     saveLocationPreference();
     resetToFirstPage();
@@ -4292,8 +3922,6 @@
     if (searchInput) searchInput.value = "";
     const activeChk = document.getElementById("filter-active-only");
     if (activeChk) activeChk.checked = true;
-    const collapseChk = document.getElementById("filter-collapse-author");
-    if (collapseChk) collapseChk.checked = true;
     const sortSel = document.getElementById("sort-select");
     if (sortSel) sortSel.value = "newest";
 
@@ -4698,9 +4326,6 @@
     syncFavoritesHeaderBadge();
     renderBlockedAuthorsUI();
 
-    const collapseAuthorInitChk = document.getElementById("filter-collapse-author");
-    if (collapseAuthorInitChk) collapseAuthorInitChk.checked = Boolean(state.collapseAuthor);
-
     const favOpenBtn = document.getElementById("favorites-open-btn");
     if (favOpenBtn) {
       favOpenBtn.addEventListener("click", () => {
@@ -4942,12 +4567,8 @@
       userInteractedBeforeLoad = true;
       state.source = "all";
       state.activeOnly = true;
-      state.collapseAuthor = true;
-      saveCollapseAuthorPref(true);
       const activeChk = document.getElementById("filter-active-only");
       if (activeChk) activeChk.checked = true;
-      const collapseChk = document.getElementById("filter-collapse-author");
-      if (collapseChk) collapseChk.checked = true;
       syncSegGroupActive("#source-switcher .seg-btn", (b) => b.dataset.source === "all");
       resetToFirstPage();
       renderAll();
@@ -4998,14 +4619,6 @@
       renderAll();
     });
 
-    document.getElementById("filter-collapse-author")?.addEventListener("change", (e) => {
-      userInteractedBeforeLoad = true;
-      state.collapseAuthor = e.target.checked;
-      saveCollapseAuthorPref(state.collapseAuthor);
-      resetToFirstPage();
-      renderAll();
-    });
-
     const blockedInputEl = document.getElementById("blocked-author-input");
     const submitBlockedInput = () => {
       if (!blockedInputEl) return;
@@ -5049,11 +4662,6 @@
         });
         if (isFavDrawerOpen) renderFavoritesDrawerContent(currentFavModalScope);
         renderItems();
-      } else if (e.key === COLLAPSE_AUTHOR_KEY) {
-        state.collapseAuthor = loadCollapseAuthorPref();
-        const collapseChk = document.getElementById("filter-collapse-author");
-        if (collapseChk) collapseChk.checked = Boolean(state.collapseAuthor);
-        renderAll();
       }
     });
 

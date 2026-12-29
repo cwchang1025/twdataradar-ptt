@@ -4,7 +4,6 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
-  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
@@ -23,18 +22,15 @@ import {
 
 export function renderSwapMainPage(payload: MarketPayload): string {
   const swapItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "swap");
-  const collapsedEntries = collapseMarketItemsByAuthor(swapItems);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
-    collapsedEntries.length > 0
-      ? collapsedEntries
+    swapItems.length > 0
+      ? swapItems
           .slice(0, 24)
-          .map(({ item, otherCount, groupScopeLabel }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
-          )
+          .map((item, idx) => renderStaticItemCard(item, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍以物易物物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
 
@@ -94,7 +90,7 @@ export function renderSwapMainPage(payload: MarketPayload): string {
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-${renderMarketToolbarLeftHtml(swapItems.length, collapsedEntries)}
+${renderMarketToolbarLeftHtml(swapItems.length)}
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}

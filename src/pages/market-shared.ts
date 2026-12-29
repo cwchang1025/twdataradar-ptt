@@ -69,7 +69,7 @@ export const CITY_META: readonly CityMetaDef[] = [
     swapSummary: "彙整台北 13 個地方板換飲料、衛生紙與生活用品交換貼文，支援捷運站快篩。",
     giveSummary: "追蹤台北 13 個地方板免費贈送與置底推文，自動排除已贈出並標示捷運站。",
     tradeIntro:
-      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售物件，自動拆解一文多賣，支援同賣家依 ID 摺疊顯示、封鎖特定賣家 ID 與收藏清單。",
+      "集中收錄 PTT 台北市 13 個地方板（大安、信義、中山、中正、松山、內湖、文山、士林、北投、南港、大同、萬華與台北板）的二手出售物件，自動拆解一文多賣，支援封鎖特定賣家 ID 與收藏清單。",
     swapIntro:
       "彙整 PTT 台北市 13 個地方板的以物易物、換飲料、衛生紙與生活用品互惠交換貼文與置底推文，清楚標示面交路名與鄰近捷運站點。",
     giveIntro:
@@ -538,86 +538,16 @@ export function normalizeAuthorId(raw: unknown): string {
   return s;
 }
 
-export interface CollapsedMarketEntry {
-  item: MarketItem;
-  otherCount: number;
-  groupScopeLabel: string;
+export function formatSsrResultCount(totalItems: number): string {
+  if (totalItems === 0) return "顯示 0 筆";
+  return totalItems > 24 ? `顯示 1–24 / 共 ${totalItems} 筆` : `顯示 ${totalItems} 筆`;
 }
 
-export function computeAuthorScopeLabel(items: MarketItem[]): string {
-  const uniqueBoards = new Set<string>();
-  const uniquePosts = new Set<string>();
-  for (const it of items) {
-    if (it.postId) uniquePosts.add(it.postId);
-    if (Array.isArray(it.boards) && it.boards.length > 0) {
-      for (const b of it.boards) {
-        if (b) uniqueBoards.add(b);
-      }
-    } else if (it.postId) {
-      const boardPrefix = it.postId.split("-")[0];
-      if (boardPrefix) uniqueBoards.add(boardPrefix);
-    }
-  }
-  if (uniqueBoards.size > 1) return `跨 ${uniqueBoards.size} 板`;
-  if (uniquePosts.size > 1) return `${uniquePosts.size} 篇`;
-  return "同篇";
-}
-
-export function collapseMarketItemsByAuthor(items: MarketItem[]): CollapsedMarketEntry[] {
-  const list = items || [];
-  const groups = new Map<string, MarketItem[]>();
-  for (const it of list) {
-    const norm = normalizeAuthorId(it.author);
-    if (!norm) continue;
-    let arr = groups.get(norm);
-    if (!arr) {
-      arr = [];
-      groups.set(norm, arr);
-    }
-    arr.push(it);
-  }
-  const seen = new Set<string>();
-  const out: CollapsedMarketEntry[] = [];
-  for (const it of list) {
-    const norm = normalizeAuthorId(it.author);
-    if (!norm) {
-      out.push({ item: it, otherCount: 0, groupScopeLabel: "同篇" });
-      continue;
-    }
-    if (seen.has(norm)) continue;
-    seen.add(norm);
-    const groupItems = groups.get(norm) || [it];
-    out.push({
-      item: it,
-      otherCount: Math.max(0, groupItems.length - 1),
-      groupScopeLabel: computeAuthorScopeLabel(groupItems),
-    });
-  }
-  return out;
-}
-
-export function formatSsrResultCount(
-  _totalItems: number,
-  collapsedEntries: CollapsedMarketEntry[]
-): string {
-  const displayCount = collapsedEntries.length;
-  if (displayCount === 0) return "顯示 0 筆";
-  return displayCount > 24 ? `顯示 1–24 / 共 ${displayCount} 筆` : `顯示 ${displayCount} 筆`;
-}
-
-export function renderMarketToolbarLeftHtml(
-  totalItems: number,
-  collapsedEntries: CollapsedMarketEntry[]
-): string {
-  const resultCountText = formatSsrResultCount(totalItems, collapsedEntries);
-  const hiddenCount = Math.max(0, totalItems - collapsedEntries.length);
+export function renderMarketToolbarLeftHtml(totalItems: number): string {
+  const resultCountText = formatSsrResultCount(totalItems);
   return `        <div class="toolbar-left">
           <span class="result-count" id="result-count">${escapeHtml(resultCountText)}</span>
-          <span id="collapsed-summary-badge" class="collapsed-summary-badge num${
-            hiddenCount > 0 ? "" : " hidden"
-          }">${hiddenCount > 0 ? `已摺疊同賣家 ${hiddenCount} 件` : ""}</span>
           <button type="button" id="blocked-hidden-hint" class="blocked-hidden-hint num hidden" title="點擊管理封鎖名單"></button>
-          <span id="collapse-paused-hint" class="collapse-paused-hint hidden">搜尋／價格排序時已自動展開同賣家物件</span>
         </div>`;
 }
 
@@ -651,6 +581,17 @@ export function formatPriceDisplay(item: Pick<MarketItem, "intent" | "price" | "
   if (item.intent === "free") return "免費贈送";
   const raw = String(item.priceDisplay ?? "").trim();
   if (raw) {
+    if (item.intent === "sell") {
+      const singleMatch = raw.match(
+        /^(?:(?:NT|NTD|TWD)\s*[$＄]?|[$＄])?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:元整?|塊)?$/i
+      );
+      if (singleMatch) {
+        const amount = Number(singleMatch[1].replace(/,/g, ""));
+        if (Number.isFinite(amount) && amount > 0) {
+          return `$${amount.toLocaleString("en-US")}`;
+        }
+      }
+    }
     return raw
       .replace(/(NT\$\s*|\$\s*)(\d{4,})(?!\d)/g, (_, prefix: string, digits: string) => {
         return `${prefix}${Number(digits).toLocaleString("en-US")}`;
@@ -751,9 +692,7 @@ export function hasNumericPrice(
 export function renderStaticItemCard(
   item: MarketItem,
   postsMap: Record<string, MarketPost>,
-  index = 0,
-  authorOtherCount = 0,
-  groupScopeLabel = "同篇"
+  index = 0
 ): string {
   const post = postsMap[item.postId] || {};
   const intentInfo = INTENT_META[item.intent] || INTENT_META.sell;
@@ -771,7 +710,7 @@ export function renderStaticItemCard(
     `<span class="placeholder-sub">${
       isPinned ? "文字刊登・點此看原推文" : "暫無預覽圖・點擊看詳情"
     }</span>`;
-  const isHighPriority = index < 3;
+  const isHighPriority = index < 4;
   const fgLoadingAttr = isHighPriority ? `fetchpriority="high"` : `loading="lazy"`;
   const bgLoadingAttr = isHighPriority ? "" : ` loading="lazy"`;
   const isOnline = item.deliveryMode === "online";
@@ -798,8 +737,14 @@ export function renderStaticItemCard(
       : "";
   const swapOverlayHtml =
     item.intent === "swap" ? `<span class="swap-tag-overlay">以物易物</span>` : "";
+  const pinnedOverlayHtml =
+    isPinned && validImg ? `<span class="pinned-tag-overlay">📌 置底</span>` : "";
+  const topRightTags = `${pinnedOverlayHtml}${swapOverlayHtml}${statusRibbonHtml}`;
+  const topRightHtml = topRightTags
+    ? `<div class="card-media-top-right">${topRightTags}</div>`
+    : "";
   const photoCountHtml =
-    validImages.length > 0
+    validImages.length > 1
       ? `<span class="photo-count-badge num">📷 ${validImages.length}</span>`
       : "";
   const cityOverlayHtml = cityShort
@@ -807,10 +752,10 @@ export function renderStaticItemCard(
     : "";
   const mediaInnerHtml = validImg
     ? `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var bc=p.querySelector('.photo-count-badge');if(bc)bc.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
+      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var bc=p.querySelector('.photo-count-badge');if(bc)bc.remove();var pt=p.querySelector('.pinned-tag-overlay');if(pt)pt.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
       `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`
     : `<div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`;
-  const mediaHtml = `<div class="card-media">${mediaInnerHtml}${cityOverlayHtml}${swapOverlayHtml}${statusRibbonHtml}${photoCountHtml}</div>`;
+  const mediaHtml = `<div class="card-media">${mediaInnerHtml}${cityOverlayHtml}${topRightHtml}${photoCountHtml}</div>`;
 
   const footerLinkHtml = pttUrl
     ? `<a class="card-ptt-link origin-text-link origin-pill-link num" href="${escapeHtml(
@@ -848,12 +793,6 @@ export function renderStaticItemCard(
   const constraintHtml = item.pickupConstraints
     ? `<span class="constraint-chip">⚠ ${escapeHtml(item.pickupConstraints)}</span>`
     : "";
-  const authorCollapsePill =
-    authorOtherCount > 0
-      ? `<span class="bundle-btn author-bundle-btn"><span>此賣家還有 ${authorOtherCount} 件（${escapeHtml(
-          groupScopeLabel
-        )}）</span><span class="bundle-arrow" aria-hidden="true">▸</span></span>`
-      : "";
   const favBtnHtml = `<button type="button" class="fav-icon-btn fav-pill-btn" data-fav-toggle="${escapeHtml(
     item.id
   )}" aria-pressed="false" aria-label="加入收藏" title="加入收藏"><span class="fav-btn-star" aria-hidden="true">☆</span><span class="fav-btn-label">收藏</span></button>`;
@@ -882,7 +821,6 @@ export function renderStaticItemCard(
         : ""
     }` +
     `${constraintHtml}` +
-    `${authorCollapsePill}` +
     `</div>` +
     `<div class="card-footer-row card-footer">` +
     `<div class="author-meta">` +
@@ -1255,16 +1193,6 @@ export function renderMarketFilterPanels(
             <span class="swiss-toggle-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="swiss-toggle-row" title="同一賣家多筆物件先收合成最新 1 筆代表卡，搜尋或依價格排序時自動展開">
-          <span class="swiss-toggle-copy">
-            <span class="swiss-toggle-title">同賣家依 ID 摺疊顯示</span>
-            <span class="swiss-toggle-desc">同賣家先顯示最新 1 件避免洗版；搜尋或依價格排序時會自動展開</span>
-          </span>
-          <span class="swiss-toggle-switch">
-            <input type="checkbox" id="filter-collapse-author" checked />
-            <span class="swiss-toggle-track" aria-hidden="true"></span>
-          </span>
-        </label>
       </div>
       <div class="more-panel-section blocked-authors-section">
         <div class="blocked-section-head">
@@ -1429,7 +1357,6 @@ export function renderMarketSubpage(
 ): string {
   const isTrade = cfg.scope === "trade";
   const activeItems = getActiveMarketItems(payload.ITEMS || [], cfg.filter);
-  const collapsedEntries = collapseMarketItemsByAuthor(activeItems);
   const localBoards = (payload.BOARDS || []).filter(isLocalBoard);
   const hasGiveBoard = (payload.BOARDS || []).some((b) => b.id === "give");
   const activeCities = getActiveCitiesFromBoards(payload.BOARDS || []);
@@ -1472,12 +1399,10 @@ export function renderMarketSubpage(
       </div>`;
 
   const cardsHtml =
-    collapsedEntries.length > 0
-      ? collapsedEntries
+    activeItems.length > 0
+      ? activeItems
           .slice(0, 24)
-          .map(({ item, otherCount, groupScopeLabel }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
-          )
+          .map((item, idx) => renderStaticItemCard(item, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>${
           isUnenabledCity
@@ -1529,7 +1454,7 @@ export function renderMarketSubpage(
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-${renderMarketToolbarLeftHtml(activeItems.length, collapsedEntries)}
+${renderMarketToolbarLeftHtml(activeItems.length)}
         <div class="toolbar-right">
 ${isTrade ? `${renderSortSelectHtml()}\n` : ""}${renderPerPageSelectHtml()}
           <div class="segmented-control view-switcher" role="group" aria-label="檢視模式">

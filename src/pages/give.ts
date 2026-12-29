@@ -4,7 +4,6 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
-  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
@@ -23,7 +22,6 @@ import {
 
 export function renderGiveMainPage(payload: MarketPayload): string {
   const giveItems = getActiveMarketItems(payload.ITEMS || [], (it) => it.intent === "free");
-  const collapsedEntries = collapseMarketItemsByAuthor(giveItems);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const localBoards = boards.filter(isLocalBoard);
@@ -34,12 +32,10 @@ export function renderGiveMainPage(payload: MarketPayload): string {
     : `全台 ${activeCities.size || 17} 縣市 ${localBoards.length || 45} 個地方板`;
 
   const cardsHtml =
-    collapsedEntries.length > 0
-      ? collapsedEntries
+    giveItems.length > 0
+      ? giveItems
           .slice(0, 24)
-          .map(({ item, otherCount, groupScopeLabel }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
-          )
+          .map((item, idx) => renderStaticItemCard(item, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍免費贈送物件</strong><p>系統每 30 分鐘自動抓取${sourceScopeText}。</p></div>`;
 
@@ -97,7 +93,7 @@ export function renderGiveMainPage(payload: MarketPayload): string {
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-${renderMarketToolbarLeftHtml(giveItems.length, collapsedEntries)}
+${renderMarketToolbarLeftHtml(giveItems.length)}
 
         <div class="toolbar-right">
 ${renderPerPageSelectHtml()}

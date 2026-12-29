@@ -4,7 +4,6 @@ import type { MarketPayload } from "../types";
 import {
   MARKET_SEO_PAGES,
   buildClientRegionGroups,
-  collapseMarketItemsByAuthor,
   formatMarketSyncDisplay,
   getActiveCitiesFromBoards,
   getActiveMarketItems,
@@ -27,18 +26,15 @@ export function renderTradeMainPage(payload: MarketPayload): string {
     payload.ITEMS || [],
     (it) => it.intent === "sell" && it.category !== "票券/點數"
   );
-  const collapsedEntries = collapseMarketItemsByAuthor(tradeItems);
   const syncDisplay = formatMarketSyncDisplay(payload);
   const boards = payload.BOARDS || [];
   const activeCities = getActiveCitiesFromBoards(boards);
 
   const cardsHtml =
-    collapsedEntries.length > 0
-      ? collapsedEntries
+    tradeItems.length > 0
+      ? tradeItems
           .slice(0, 24)
-          .map(({ item, otherCount, groupScopeLabel }, idx) =>
-            renderStaticItemCard(item, payload.POSTS || {}, idx, otherCount, groupScopeLabel)
-          )
+          .map((item, idx) => renderStaticItemCard(item, payload.POSTS || {}, idx))
           .join("\n")
       : `<div class="empty-state"><strong>目前暫無活躍二手交易物件</strong><p>系統每 30 分鐘自動抓取全台 ${activeCities.size || 17} 縣市 ${boards.length || 45} 個地方板。</p></div>`;
 
@@ -98,7 +94,7 @@ export function renderTradeMainPage(payload: MarketPayload): string {
   <main class="sr-container market-workspace">
     <div class="market-main-area">
       <section class="toolbar-wrap" aria-label="顯示筆數與檢視模式">
-${renderMarketToolbarLeftHtml(tradeItems.length, collapsedEntries)}
+${renderMarketToolbarLeftHtml(tradeItems.length)}
 
         <div class="toolbar-right">
 ${renderSortSelectHtml()}
@@ -187,7 +183,7 @@ ${renderPaginationBarHtml()}
   return renderPttLayout({
     title: "PTT 二手交易列表｜地方板買賣即時彙整｜TW Data Radar",
     description:
-      "即時彙整 PTT 全台地方板二手買賣文章與置底集中串，自動拆單並標示面交地標與捷運站，支援依價格排序、行政區複選、同賣家摺疊、封鎖賣家 ID 與收藏清單。",
+      "即時彙整 PTT 全台地方板二手買賣文章與置底集中串，自動拆單並標示面交地標與捷運站，支援依價格排序、行政區複選、封鎖賣家 ID 與收藏清單。",
     canonicalUrl: `${SITE_ORIGIN}/ptt/trade/`,
     jsonLd,
     activeNav: "trade",
