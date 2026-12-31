@@ -391,6 +391,20 @@
     return /^https?:\/\//i.test(trimmed) ? trimmed : null;
   }
 
+  function getImageReferrerPolicy(url) {
+    const safe = safeHttpUrl(url);
+    if (!safe) return "no-referrer";
+    try {
+      const host = new URL(safe).hostname.toLowerCase();
+      if (host === "verb.tw" || host === "i.verb.tw") {
+        return "strict-origin-when-cross-origin";
+      }
+    } catch (_) {
+      return "no-referrer";
+    }
+    return "no-referrer";
+  }
+
   function formatSyncTime(raw) {
     const short = String(raw || "").split(/[（(]/)[0].trim();
     if (!short) return "剛更新";
@@ -1850,11 +1864,12 @@
     const validUrl = safeHttpUrl(src);
     if (!validUrl) return "";
     const safeSrc = escapeHtml(validUrl);
+    const refPolicy = getImageReferrerPolicy(validUrl);
     const fgLoadingAttr = isHighPriority ? 'fetchpriority="high"' : 'loading="lazy"';
     const bgLoadingAttr = isHighPriority ? "" : 'loading="lazy"';
     return (
-      `<img class="card-media-bg" src="${safeSrc}" alt="" aria-hidden="true" ${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" />` +
-      `<img class="card-media-fg" src="${safeSrc}" alt="${escapeHtml(alt)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" data-fallback-id="${escapeHtml(fallbackId)}" />`
+      `<img class="card-media-bg" src="${safeSrc}" alt="" aria-hidden="true" ${bgLoadingAttr} decoding="async" referrerpolicy="${refPolicy}" />` +
+      `<img class="card-media-fg" src="${safeSrc}" alt="${escapeHtml(alt)}" ${fgLoadingAttr} decoding="async" referrerpolicy="${refPolicy}" data-fallback-id="${escapeHtml(fallbackId)}" />`
     );
   }
 
@@ -2209,10 +2224,14 @@
       img.onerror = () => {
         currentIdx += 1;
         if (currentIdx < images.length) {
-          img.src = images[currentIdx];
+          const nextUrl = images[currentIdx];
+          const nextPolicy = getImageReferrerPolicy(nextUrl);
+          img.referrerPolicy = nextPolicy;
+          img.src = nextUrl;
           if (bgImg) {
             bgImg.style.visibility = "";
-            bgImg.src = images[currentIdx];
+            bgImg.referrerPolicy = nextPolicy;
+            bgImg.src = nextUrl;
           }
           return;
         }
@@ -2430,7 +2449,7 @@
       btn.dataset.lbIndex = String(idx);
 
       const thumbImg = document.createElement("img");
-      thumbImg.referrerPolicy = "no-referrer";
+      thumbImg.referrerPolicy = getImageReferrerPolicy(url);
       thumbImg.loading = "lazy";
       thumbImg.alt = "";
       thumbImg.draggable = false;
@@ -2532,7 +2551,7 @@
 
     lightboxImg.onload = onLoaded;
     lightboxImg.onerror = onFailed;
-    lightboxImg.referrerPolicy = "no-referrer";
+    lightboxImg.referrerPolicy = getImageReferrerPolicy(url);
     lightboxImg.alt = `${lb.title || "商品"} 實拍照片（${clampedIndex + 1} / ${total}）`;
     if (!url) {
       onFailed();
@@ -2948,10 +2967,10 @@
         }）">` +
         `<img class="card-media-bg" id="detail-main-bg" src="${escapeHtml(
           modalImages[0]
-        )}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer" />` +
+        )}" alt="" aria-hidden="true" decoding="async" referrerpolicy="${getImageReferrerPolicy(modalImages[0])}" />` +
         `<img class="card-media-fg" id="detail-main-fg" src="${escapeHtml(
           modalImages[0]
-        )}" alt="${escapeHtml(item.title)} 實拍照片 1" decoding="async" referrerpolicy="no-referrer" />` +
+        )}" alt="${escapeHtml(item.title)} 實拍照片 1" decoding="async" referrerpolicy="${getImageReferrerPolicy(modalImages[0])}" />` +
         `<span class="detail-photo-hint num" id="detail-photo-hint">🔍 1 / ${modalImages.length}</span>` +
         `</a>` +
         (modalImages.length > 1
@@ -2964,7 +2983,7 @@
                   }" data-thumb-idx="${idx}" role="tab" aria-selected="${
                     idx === 0 ? "true" : "false"
                   }" aria-label="預覽第 ${idx + 1} 張照片">` +
-                  `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
+                  `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="${getImageReferrerPolicy(url)}" />` +
                   `</button>`
               )
               .join("") +
@@ -3220,13 +3239,16 @@
       const clamped = Math.min(activeGalleryUrls.length - 1, Math.max(0, nextIdx));
       activeGalleryIdx = clamped;
       const nextUrl = activeGalleryUrls[clamped];
+      const nextPolicy = getImageReferrerPolicy(nextUrl);
       mainPhotoLink.href = nextUrl;
       mainPhotoLink.dataset.galleryIdx = String(clamped);
       mainPhotoLink.title = `點擊放大檢視圖片（${clamped + 1} / ${activeGalleryUrls.length}）`;
       if (mainBgImg) {
         mainBgImg.style.visibility = "";
+        mainBgImg.referrerPolicy = nextPolicy;
         mainBgImg.src = nextUrl;
       }
+      mainFgImg.referrerPolicy = nextPolicy;
       mainFgImg.src = nextUrl;
       mainFgImg.alt = `${item.title} 實拍照片 ${clamped + 1}`;
       if (photoHintEl) {
@@ -3260,7 +3282,7 @@
                     }" data-thumb-idx="${idx}" role="tab" aria-selected="${
                       idx === 0 ? "true" : "false"
                     }" aria-label="預覽第 ${idx + 1} 張照片">` +
-                    `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` +
+                    `<img src="${escapeHtml(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="${getImageReferrerPolicy(url)}" />` +
                     `</button>`
                 )
                 .join("")

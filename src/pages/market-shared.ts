@@ -1,4 +1,4 @@
-import { ASSET_VER, SITE_ORIGIN, escapeHtml, safeHttpUrl } from "../lib/r2";
+import { ASSET_VER, SITE_ORIGIN, escapeHtml, getImageReferrerPolicy, safeHttpUrl } from "../lib/r2";
 import { renderPttLayout } from "../shell/layout";
 import type {
   BoardInfo,
@@ -750,9 +750,10 @@ export function renderStaticItemCard(
   const cityOverlayHtml = cityShort
     ? `<span class="board-tag-overlay">${escapeHtml(cityShort)}</span>`
     : "";
+  const imgRefPolicy = validImg ? getImageReferrerPolicy(validImg) : "no-referrer";
   const mediaInnerHtml = validImg
-    ? `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` +
-      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var bc=p.querySelector('.photo-count-badge');if(bc)bc.remove();var pt=p.querySelector('.pinned-tag-overlay');if(pt)pt.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
+    ? `<img class="card-media-bg" src="${escapeHtml(validImg)}" alt="" aria-hidden="true"${bgLoadingAttr} decoding="async" referrerpolicy="${imgRefPolicy}" onerror="this.style.display='none'" />` +
+      `<img class="card-media-fg" src="${escapeHtml(validImg)}" alt="${escapeHtml(item.title)}" ${fgLoadingAttr} decoding="async" referrerpolicy="${imgRefPolicy}" onerror="this.onerror=null;var p=this.parentElement;if(p){var bg=p.querySelector('.card-media-bg');if(bg)bg.remove();var bc=p.querySelector('.photo-count-badge');if(bc)bc.remove();var pt=p.querySelector('.pinned-tag-overlay');if(pt)pt.remove();var ph=p.querySelector('.media-placeholder');if(ph)ph.classList.remove('hidden');}this.remove()" />` +
       `<div class="media-placeholder hidden${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`
     : `<div class="media-placeholder${isPinned ? " is-pinned" : ""}">${placeholderInner}</div>`;
   const mediaHtml = `<div class="card-media">${mediaInnerHtml}${cityOverlayHtml}${topRightHtml}${photoCountHtml}</div>`;

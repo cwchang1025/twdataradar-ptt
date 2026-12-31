@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { Env } from "../types";
 
 export const SITE_ORIGIN = "https://twdataradar.com";
-export const ASSET_VER = "20261228e";
+export const ASSET_VER = "20261231a";
 
 export function escapeHtml(str: unknown): string {
   return String(str ?? "")
@@ -17,6 +17,22 @@ export function safeHttpUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
   const trimmed = url.trim();
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+export function getImageReferrerPolicy(
+  url: string | null | undefined
+): "strict-origin-when-cross-origin" | "no-referrer" {
+  const safe = safeHttpUrl(url);
+  if (!safe) return "no-referrer";
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    if (host === "verb.tw" || host === "i.verb.tw") {
+      return "strict-origin-when-cross-origin";
+    }
+  } catch {
+    return "no-referrer";
+  }
+  return "no-referrer";
 }
 
 export function taiwanNowParts(): {
